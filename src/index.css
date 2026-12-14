@@ -123,6 +123,10 @@ h2 {
   background: var(--gold);
   border-color: var(--gold);
 }
+.tag.bot {
+  color: #9fd3ff;
+  border-color: #2d5a7a;
+}
 
 /* 방 규칙 */
 .rules-form {
@@ -230,6 +234,18 @@ h2 {
 }
 .lobby-players li.me {
   color: var(--gold);
+}
+.lobby-players button.small {
+  margin-left: 8px;
+  padding: 2px 8px;
+  font-size: 0.8rem;
+}
+/* AI 자리 넣기(방장) */
+.bot-add {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-top: 8px;
 }
 
 /* 판 */

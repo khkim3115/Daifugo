@@ -19,6 +19,7 @@ npm test                     # vitest run: 규칙 엔진, 스토어 계약, 표�
 npm run test:watch
 npm run test:sql             # 서버 plpgsql 과 TS 엔진의 결과 대조(로컬 PGlite). `-- --deep` 은 깊은 모드
 npm run sql:defs             # 마이그레이션을 올린 로컬 PGlite 의 df_ 정의 해시(서버 적용본 비교용)
+npm run build:ai             # Edge Function df-ai 를 한 파일로 묶음(supabase/functions/df-ai/dist/index.js, git 제외)
 npm run typecheck            # tsc --noEmit
 npm run build                # tsc --noEmit + vite build, dist/
 npm run preview              # 빌드 결과 서빙
@@ -47,11 +48,11 @@ npm run preview              # 빌드 결과 서빙
 
 ```
 src/core/      순수 규칙(UI, 네트워크 무관). 시험 1급 대상
-src/engine/    혼자 하기 AI (Web Worker)
+src/engine/    혼자 하기 AI (Web Worker), 온라인 봇 한 수(botTurn, botHandler: df-ai 가 씀)
 src/store/     Zustand 스토어. appStore(화면), soloStore(혼자 하기), multiplayerStore(온라인)
 src/ui/        React 컴포넌트(표현만, 상태는 스토어)
 src/lib/       supabase.ts(동적 import 전용), env.ts(설정 여부만), loadSupabase.ts
-supabase/      schema.sql(진실원본, 누적본), migrations/(적용본)
+supabase/      schema.sql(진실원본, 누적본), migrations/(적용본), functions/df-ai(Edge Function 진입점)
 scripts/       sql-parity.ts(로컬 PGlite 대조)
 docs/          RULES.md(규칙 정본), progress/(계획, 장부)
 ```
@@ -82,7 +83,16 @@ docs/          RULES.md(규칙 정본), progress/(계획, 장부)
 - **공개 RPC 시그니처**(이름, 인자, 반환)는 옛 클라이언트와의 계약임. 인자는 기본값을 붙여 뒤에만 더함. 인자 목록을 바꿀 때는
   마이그레이션에서 옛 시그니처를 `drop function` 한 뒤 새로 만들고 revoke, grant 를 다시 함(create or replace 는 오버로드를 하나 더 만듦)
 - 단위 시험(vitest)은 `.env*` 를 읽지 않음(`vitest.config.ts` 의 `envDir`, `src/lib/env.test.ts`)
-- `service_role` 키는 쓰지 않음
+- 비밀(service_role) 키는 Edge Function df-ai 안에서만 씀. 클라이언트와 스크립트는 쓰지 않음
+
+### 온라인 AI 자리 (⑥, df-ai)
+
+- 봇은 `df_room_players.bot_level`(null 이면 사람)이 있는 행. user_id 는 무작위 uuid 라 손패 RLS 로 아무도 못 읽음. 방장이 대기실에서 `df_add_bot`, `df_remove_bot` 으로 넣고 뺌
+- 봇 차례는 브라우저 ticker 가 Edge Function `df-ai` 를 부름(`mpModel.botCallDelay`: 방장 0.9초, 다른 회원 3.4초 뒤, version 마다 한 번).
+  df-ai 는 호출자 JWT 로 `df_is_member` 를 확인한 뒤 service_role 전용 `df_bot_view`(봇 손패와 공개 정보), `df_bot_act`(version 이 그대로일 때만 반영)를 부름. 모두 실패하면 마감 처리(df_timeout)가 이어 감
+- 판정은 `src/engine/botTurn.ts`, `botHandler.ts`(vitest), 진입점은 `supabase/functions/df-ai/index.ts`. `npm run test:sql` 이 df_bot_view 결과를 TS 와 견줌
+- 키는 플랫폼이 넣어 주는 `SUPABASE_PUBLISHABLE_KEYS`, `SUPABASE_SECRET_KEYS` 의 default(등록할 비밀값 없음). 비밀 키는 df_bot_view, df_bot_act 호출에만 apikey 헤더로 씀. 값은 레포, 문서, 대화에 두지 않음
+- 배포 절차: `npm run build:ai`(sha256 을 찍음), 사용자 승인, MCP `deploy_edge_function`(name `df-ai`, entrypoint `index.js`, verify_jwt true, 파일은 `dist/index.js` 하나), `get_edge_function` 으로 받은 내용의 sha256 이 같은지 확인. CORS 허용 주소는 `botHandler.ts` 의 ALLOWED_ORIGINS
 
 ### .env.local 만들기 (커밋하지 않음)
 
@@ -124,7 +134,7 @@ union all select 'publication', count(*), md5(string_agg(x, '|' order by x)) fro
 ## 배포, CI
 
 - `main` push 마다 `.github/workflows/deploy.yml` 이 GitHub Pages 로 배포함(Node 24). repo Variables 가 비어 있으면 빌드가 멈춤
-- 작업 브랜치 push 와 PR 마다 `.github/workflows/ci.yml` 이 typecheck, test, build 를 돌림 (③ 뒤로는 test:sql 도)
+- 작업 브랜치 push 와 PR 마다 `.github/workflows/ci.yml` 이 typecheck, test, test:sql, build, build:ai 를 돌림
 
 ## 브랜치와 커밋
 

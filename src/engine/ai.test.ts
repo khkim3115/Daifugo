@@ -64,6 +64,27 @@ describe('AI 계약', () => {
   });
 });
 
+describe('어려움의 시간 예산 (온라인 봇은 Edge Function CPU 한도 안에서 둠)', () => {
+  const start = () => startRound({ config: DAIFUGO_ALL, n: 6, roundNo: 1, deck: shuffle(newDeck(), mulberry32(9)), firstSeat: 0, prevPlaces: null });
+
+  it('예산을 넘기면 그때까지 굴린 결과로 고르고 규칙에 맞음', () => {
+    const s = start();
+    let calls = 0;
+    // 부를 때마다 1초씩 흐르는 시계
+    const now = () => 1000 * calls++;
+    const a = chooseAction({ state: s, seat: s.turn, difficulty: 'hard', played: [], seed: 3, budgetMs: 500, now });
+    // 시작 시각 한 번, 첫 굴리기 묶음 뒤 한 번 보고 멈춤
+    expect(calls).toBe(2);
+    expect(() => applyAction(s, a)).not.toThrow();
+  });
+
+  it('예산이 넉넉하면 예산 없을 때와 같은 수', () => {
+    const s = start();
+    const base = { state: s, seat: s.turn, difficulty: 'hard' as const, played: [], seed: 5 };
+    expect(chooseAction({ ...base, budgetMs: 1e9 })).toEqual(chooseAction(base));
+  });
+});
+
 describe('난이도 순서', () => {
   it('보통은 쉬움보다 평균 순위가 좋음', () => {
     let normal = 0;

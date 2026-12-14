@@ -12,7 +12,8 @@
     "test:sql": "tsx scripts/sql-parity.ts",
     "typecheck": "tsc --noEmit",
     "generate-pwa-assets": "pwa-assets-generator",
-    "sql:defs": "tsx scripts/sql-defs.ts"
+    "sql:defs": "tsx scripts/sql-defs.ts",
+    "build:ai": "tsx scripts/build-df-ai.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.118.0",
@@ -27,6 +28,7 @@
     "@types/react-dom": "^19.0.0",
     "@vite-pwa/assets-generator": "^0.2.6",
     "@vitejs/plugin-react": "^4.3.4",
+    "esbuild": "^0.28.2",
     "tsx": "^4.23.15",
     "typescript": "~5.7.2",
     "vite": "^6.0.5",

@@ -1,6 +1,8 @@
 // 온라인 방 행을 규칙 엔진 모양으로 바꾸는 순수 함수(스토어와 화면이 같이 씀)
 import { type Field, type Play, type PlayKind } from '../core/play';
+import { exchangePairs } from '../core/round';
 import { type RoomMode, type RuleConfig, makeConfig } from '../core/rules';
+import type { Difficulty } from '../engine/ai';
 
 export type RoomStatus = 'lobby' | 'exchange' | 'playing' | 'round_end' | 'finished' | 'abandoned';
 
@@ -49,6 +51,8 @@ export interface PlayerRow {
   left_at: string | null;
   score: number;
   history: number[];
+  /** 봇 난이도. null 이면 사람 */
+  bot_level: Difficulty | null;
 }
 
 export interface ExchangeRow {
@@ -76,7 +80,7 @@ export function configFromRoom(r: Pick<RoomRow, 'rule_mode' | 'opt_suit_lock' | 
   });
 }
 
-export function floorPlay(r: RoomRow): Play | null {
+export function floorPlay(r: Pick<RoomRow, 'floor_cards' | 'floor_kind' | 'floor_rank' | 'floor_suits'>): Play | null {
   if (!r.floor_cards || !r.floor_kind || r.floor_rank === null) return null;
   return { kind: r.floor_kind, cards: r.floor_cards, rank: r.floor_rank, size: r.floor_cards.length, suits: r.floor_suits ?? 0 };
 }
@@ -121,6 +125,8 @@ export function errorText(raw: string): string {
     ['bad exchange', '돌려줄 카드 장수가 맞지 않습니다.'],
     ['bad phase', '지금은 할 수 없는 행동입니다.'],
     ['not a member', '이 방의 회원이 아닙니다.'],
+    ['bad level', '난이도 값이 올바르지 않습니다.'],
+    ['not a bot', 'AI 자리가 아닙니다.'],
     ['not authenticated', '서버에 연결하지 못했습니다.'],
     ['Anonymous sign-ins are disabled', '서버의 익명 로그인이 꺼져 있습니다.'],
     ['client load failed', '온라인 모듈을 불러오지 못했습니다. 새로고침해 주세요.'],
@@ -135,4 +141,59 @@ export function secondsLeft(deadline: string | null, offsetMs: number, now = Dat
   if (!deadline) return null;
   const left = Math.max(0, (Date.parse(deadline) - (now + offsetMs)) / 1000);
   return cap === undefined ? left : Math.min(cap, left);
+}
+
+/** 방장 브라우저가 봇 차례를 보고 df-ai 를 부르기까지(ms) */
+export const BOT_DELAY_HOST_MS = 900;
+/** 다른 회원이 대신 부르기까지(ms). 방장 탭이 백그라운드거나 끊겼을 때 */
+export const BOT_DELAY_BACKUP_MS = 3400;
+
+/**
+ * 이 version 에서 df-ai 를 부를지와 언제 부를지(ms). 봇이 할 일이 없으면 null.
+ * 교환은 남의 교환 기록이 RLS 로 안 보이므로 지난 판 부자 자리에 봇이 있으면 부르고, 할 일이 있는지는 서버가 판단함
+ */
+export function botCallDelay(room: RoomRow, players: readonly PlayerRow[], myUserId: string | null): number | null {
+  const isBot = (seat: number | null) => seat !== null && players.some((p) => p.seat === seat && p.bot_level !== null);
+  let pending = false;
+  if (room.status === 'playing') pending = isBot(room.turn);
+  else if (room.status === 'exchange' && room.prev_places) pending = exchangePairs(room.prev_places).some((e) => isBot(e.rich));
+  if (!pending) return null;
+  return room.host_id === myUserId ? BOT_DELAY_HOST_MS : BOT_DELAY_BACKUP_MS;
+}
+
+/** 한 브라우저의 df-ai 호출 기록(지금 보는 version 하나) */
+export interface BotCallTrack {
+  /** 방 id 와 version */
+  key: string;
+  /** 이 key 를 처음 본 시각, 실패 뒤면 다시 기다리기 시작한 시각(ms) */
+  since: number;
+  jitter: number;
+  tries: number;
+  busy: boolean;
+  /** 성공했거나 그만 부름 */
+  done: boolean;
+}
+
+export const EMPTY_BOT_TRACK: BotCallTrack = { key: '', since: 0, jitter: 0, tries: 0, busy: false, done: false };
+/** 같은 version 에서 df-ai 를 부르는 최대 횟수(실패하면 다시 부름) */
+export const BOT_MAX_TRIES = 3;
+
+/** tick 마다 부를지 정함. key 가 바뀌면 새로 기다림. 부르면 busy */
+export function botCallTick(
+  t: BotCallTrack,
+  key: string,
+  now: number,
+  delay: number | null,
+  jitter: number,
+): { track: BotCallTrack; call: boolean } {
+  const track = t.key === key ? t : { key, since: now, jitter, tries: 0, busy: false, done: false };
+  if (delay === null || track.busy || track.done || now - track.since < delay + track.jitter) return { track, call: false };
+  return { track: { ...track, busy: true, tries: track.tries + 1 }, call: true };
+}
+
+/** 호출 결과. 성공이면 이 key 는 끝, 실패면 처음부터 다시 기다렸다가 부름(BOT_MAX_TRIES 까지). 옛 key 의 결과는 무시 */
+export function botCallDone(t: BotCallTrack, key: string, ok: boolean, now: number): BotCallTrack {
+  if (t.key !== key) return t;
+  if (ok || t.tries >= BOT_MAX_TRIES) return { ...t, busy: false, done: true };
+  return { ...t, busy: false, since: now };
 }
