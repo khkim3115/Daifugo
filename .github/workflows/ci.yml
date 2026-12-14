@@ -27,5 +27,7 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+      # 서버(plpgsql)와 클라이언트 규칙 일치. 로컬 Postgres(PGlite) 빠른 모드. 깊은 모드(--deep)는 로컬에서
+      - run: npm run test:sql
       # Supabase 값 없이 빌드함(온라인이 꺼진 번들). 배포용 값 확인은 deploy.yml 몫
       - run: npm run build
