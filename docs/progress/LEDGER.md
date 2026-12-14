@@ -12,7 +12,8 @@
 - df-ai 배포(version 1, verify_jwt true): `dist/index.js` sha256 c9eb298a 를 올리고 get_edge_function 으로 받은 내용이 바이트까지 같음을 확인. 등록한 비밀값 없음
 - 실서버 시험(로컬 dev 서버와 Chrome, 사람 1명과 AI 보통, 어려움): 대부호 규칙 10초 3판 끝까지. df-ai 31번 모두 200(첫 호출 1.7초, 뒤로 125~525ms), 봇끼리의 교환과 봇 부자의 돌려주기가 2초 안에 끝남, 자리와 결과표 AI 표시, 대기실 AI 빼기 반영, 봇만 남은 대기실은 방장이 나가면 삭제, 함수 로그에 오류 없음
 - CI 참고: d5c0c69 의 test:sql 이 Node 24 V8 내부 오류(`jit_page_->allocations_.erase`, PGlite WASM 실행 중)로 한 번 죽음. 코드와 무관, 다음 실행은 통과. 다시 나면 Node 버전이나 재시도를 볼 것
-- 다음: ⑥ main squash 머지 뒤 이슈 #6 닫기(사용자 확인), ⑧ 허브 등록, ⑨ 트레이 앱
+- main squash 머지(2ae70ac, Pages 배포 성공), 사용자 확인 뒤 이슈 #6 닫음
+- 다음: ⑧ 허브 등록, ⑨ 트레이 앱
 
 ## 2026-12-14 업무 PC
 
