@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import { describe, expect, it } from 'vitest';
 
 const require = createRequire(import.meta.url);
-const { BLUR_GRACE_MS, CLICK_RACE_MS, shouldHideOnBlur, deferredBlurAction, trayClickAction } = require('./windowPolicy.cjs');
+const { BLUR_GRACE_MS, CLICK_RACE_MS, RELOAD_MIN_INTERVAL_MS, shouldReloadAfterCrash, shouldHideOnBlur, deferredBlurAction, trayClickAction } = require('./windowPolicy.cjs');
 
 const base = { now: 1000, shownAt: 0, pinned: false, devToolsOpen: false, inGame: false, visible: true };
 
@@ -59,5 +59,24 @@ describe('trayClickAction', () => {
   });
   it('기록이 없으면 show', () => {
     expect(trayClickAction({ now: 10, visible: false, lastBlurHideAt: -Infinity })).toBe('show');
+  });
+});
+
+describe('shouldReloadAfterCrash', () => {
+  const s = { reason: 'crashed', now: 50000, lastReloadAt: -Infinity };
+  it('상수', () => {
+    expect(RELOAD_MIN_INTERVAL_MS).toBe(10000);
+  });
+  it('처음 죽으면 다시 읽음', () => {
+    expect(shouldReloadAfterCrash(s)).toBe(true);
+    expect(shouldReloadAfterCrash({ ...s, reason: 'oom' })).toBe(true);
+    expect(shouldReloadAfterCrash({ ...s, reason: 'launch-failed' })).toBe(true);
+  });
+  it('clean-exit 이면 안 읽음', () => {
+    expect(shouldReloadAfterCrash({ ...s, reason: 'clean-exit' })).toBe(false);
+  });
+  it('마지막 자동 읽기 뒤 10초 미만이면 안 읽고, 10초면 읽음', () => {
+    expect(shouldReloadAfterCrash({ ...s, now: 19999, lastReloadAt: 10000 })).toBe(false);
+    expect(shouldReloadAfterCrash({ ...s, now: 20000, lastReloadAt: 10000 })).toBe(true);
   });
 });

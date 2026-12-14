@@ -182,4 +182,21 @@ describe('main.js 배선', () => {
   it('405 응답은 Allow: GET, HEAD 를 담음', () => {
     expect(functionBody(SOURCE, 'plainResponse')).toMatch(/allow\W+GET, HEAD'/);
   });
+
+  it('렌더러가 죽으면 판 진행 중 값을 비우고 정상 종료가 아니면 같은 입구로 다시 읽음', () => {
+    expect(SOURCE).toMatch(/on\('render-process-gone', \(_event, details\) => onRendererGone\(details\)\)/);
+    const body = functionBody(SOURCE, 'onRendererGone');
+    expect(body).toContain('setInGame(false)');
+    expect(body).toMatch(/shouldReloadAfterCrash\(\{ reason: details\.reason/);
+    expect(body).toContain('loadEntry(win)');
+    // 첫 로드와 다시 읽기가 한 곳(loadEntry)만 씀
+    expect(count(SOURCE, 'loadURL(ENTRY_URL)')).toBe(1);
+    expect(functionBody(SOURCE, 'loadEntry')).toContain('loadURL(ENTRY_URL)');
+  });
+
+  it('메인 프레임의 문서 간 탐색이 시작되면 판 진행 중 값을 비움', () => {
+    expect(SOURCE).toMatch(
+      /on\('did-start-navigation', \(details\) => \{\s*if \(details\.isMainFrame && !details\.isSameDocument\) setInGame\(false\);/,
+    );
+  });
 });

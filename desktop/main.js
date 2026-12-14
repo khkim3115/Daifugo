@@ -32,7 +32,7 @@ const { DEFAULT_SIZE, MIN_SIZE, MOVE_TOLERANCE, isUserMove, placeWindow } = requ
 const { DEFAULT_SETTINGS, SETTINGS_FILE, createSaver, readSettings, writeSettings } = require('./lib/settings.cjs');
 const { parseTrayBuild } = require('./lib/trayBuildInfo.cjs');
 const { buildTrayMenuTemplate } = require('./lib/trayMenu.cjs');
-const { BLUR_GRACE_MS, deferredBlurAction, shouldHideOnBlur, trayClickAction } = require('./lib/windowPolicy.cjs');
+const { BLUR_GRACE_MS, deferredBlurAction, shouldReloadAfterCrash, shouldHideOnBlur, trayClickAction } = require('./lib/windowPolicy.cjs');
 const { trayWindowPreferences } = require('./lib/windowPrefs.cjs');
 
 /** @typedef {import('./lib/settings.cjs').Settings} Settings */
@@ -78,6 +78,8 @@ let startHidden = false;
 /** 보이려는 상태. win.hide() 안에서 동기로 온 blur 를 바깥 클릭으로 읽지 않게 hide 전에 끔 */
 let shownIntent = false;
 let shownAt = -Infinity;
+/** 렌더러가 죽어 자동으로 다시 읽은 마지막 시각(죽고 읽기 반복 방지) */
+let lastCrashReloadAt = -Infinity;
 /** @type {ShowReason | null} */
 let showReason = null;
 /** blur 로 숨긴 때. 트레이 좌클릭 경합 판정에 씀 */
@@ -550,11 +552,41 @@ function createWindow() {
   });
   // Windows 로그오프, 종료에서는 before-quit 이 오지 않음
   win.on('session-end', () => flushSettings());
-  win.webContents.on('render-process-gone', (_event, details) => logError(`renderer: ${details.reason} (exit ${details.exitCode})`));
+  win.webContents.on('render-process-gone', (_event, details) => onRendererGone(details));
+  // 메인 프레임의 문서 전환은 새 렌더러 상태라 판 진행 중 값을 비움(새 화면이 마운트 때 자기 값을 보냄)
+  win.webContents.on('did-start-navigation', (details) => {
+    if (details.isMainFrame && !details.isSameDocument) setInGame(false);
+  });
   // 개발 실행만 렌더러 콘솔 중계와 DevTools(분리 창)
   if (!app.isPackaged) win.webContents.on('console-message', (details) => relayConsole(details));
   if (!app.isPackaged && process.env.DF_DEVTOOLS === '1') win.webContents.openDevTools({ mode: 'detach' });
+  loadEntry(win);
+}
+
+/**
+ * 트레이 화면 읽기. 첫 로드와 렌더러 복구가 같이 씀
+ * @param {import('electron').BrowserWindow} win
+ */
+function loadEntry(win) {
   win.loadURL(ENTRY_URL).catch((err) => logError(`loadURL: ${errorText(err)}`));
+}
+
+/**
+ * 렌더러 종료 처리. 판 진행 중 값을 비우고, 정상 종료가 아니면 다시 읽음(10초 안의 반복은 막음)
+ * @param {{ reason: string, exitCode: number }} details
+ */
+function onRendererGone(details) {
+  logError(`renderer: ${details.reason} (exit ${details.exitCode})`);
+  setInGame(false);
+  const now = performance.now();
+  const win = liveWindow();
+  if (win === null) return;
+  if (shouldReloadAfterCrash({ reason: details.reason, now, lastReloadAt: lastCrashReloadAt })) {
+    lastCrashReloadAt = now;
+    loadEntry(win);
+  } else if (details.reason !== 'clean-exit') {
+    logError('renderer: 다시 읽기 생략(직전 자동 읽기 뒤 10초 안에 또 종료)');
+  }
 }
 
 /**

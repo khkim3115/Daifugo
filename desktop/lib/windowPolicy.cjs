@@ -5,6 +5,8 @@
 const BLUR_GRACE_MS = 300;
 /** blur 로 숨긴 뒤 이 시간(ms) 안의 트레이 클릭은 무시함 */
 const CLICK_RACE_MS = 250;
+/** 자동으로 다시 읽은 뒤 이 시간(ms) 안에 또 죽으면 더 읽지 않음(죽고 읽기 반복 방지) */
+const RELOAD_MIN_INTERVAL_MS = 10000;
 
 /**
  * blur 때 숨겨야 하는가. 안 보임, 고정, DevTools, 판 진행 중, 유예 안이면 안 숨김
@@ -36,4 +38,14 @@ function trayClickAction({ now, visible, lastBlurHideAt }) {
   return 'show';
 }
 
-module.exports = { BLUR_GRACE_MS, CLICK_RACE_MS, shouldHideOnBlur, deferredBlurAction, trayClickAction };
+/**
+ * 렌더러가 죽은 뒤 자동으로 다시 읽을 것인가. 정상 종료(clean-exit)면 안 읽고, 마지막 자동 읽기가 10초 안이면 안 읽음
+ * @param {{ reason: string, now: number, lastReloadAt: number }} s
+ * @returns {boolean}
+ */
+function shouldReloadAfterCrash({ reason, now, lastReloadAt }) {
+  if (reason === 'clean-exit') return false;
+  return now - lastReloadAt >= RELOAD_MIN_INTERVAL_MS;
+}
+
+module.exports = { BLUR_GRACE_MS, CLICK_RACE_MS, RELOAD_MIN_INTERVAL_MS, shouldReloadAfterCrash, shouldHideOnBlur, deferredBlurAction, trayClickAction };
