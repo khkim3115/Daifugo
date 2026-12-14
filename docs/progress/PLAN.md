@@ -15,12 +15,15 @@
 | ⑥ | #6 | 혼자 하기: 사람 1명과 AI 2~5명, Web Worker. 온라인 빈자리 AI 는 설계안을 보이고 물음 | 완료 (온라인 AI 자리: 마이그레이션 3 서버 적용, df-ai 배포, 실서버 시험 통과, main 머지, 이슈 닫음) |
 | ⑦ | #7 | 채팅 (df_chat 테이블, df_send_chat RPC) | 완료 (서버 적용, main 머지) |
 | ⑧ | #8 | PWA, 보드게임 허브 등록 (허브 레포 khkim3115.github.io) | 완료 (PWA main 머지, 허브 카드 등록과 배포 확인, 홈 '보드게임 모음' 링크, main 머지, 이슈 닫음) |
-| ⑨ | #9 | 트레이 앱 (Electron, desktop/) | 대기 |
+| ⑨ | #9 | 트레이 앱 본체 (Electron, desktop/, app:// 출처, CSP, 보안 기본선, 창과 트레이 메뉴, 스모크, df-ai 허용 출처) | 진행 중 (feat/9-tray-app, 계획 13단계 중 1~8 완료, 9 구현 끝 검토 전. LEDGER 최신 절) |
+| ⑩ | #10 | 트레이 앱 배포 (설치 파일, 자동 업데이트, 호환 신호, 릴리스 워크플로, 첫 릴리스, 웹 받기 링크, 허브 태그) | 대기 (#9 뒤) |
 
 2026-12-14 ③④⑥⑧⑦ 을 이 순서로 main 에 squash 머지함(⑥, ⑧ 은 남은 일이 있어 이슈를 열어 둠). 작업 브랜치는 원격에 남김
 
 ## 결정 기록
 
+- 2026-12-14 트레이 앱 설계 승인(`docs/superpowers/specs/2026-12-14-tray-app-design.md`, 계획 `docs/superpowers/plans/2026-12-14-tray-app.md`): 웹 화면 재사용(트레이 빌드 `dist-tray/` 를 `app://daifugo/tray.html` 로 엶), 혼자 하기와 온라인 둘 다, 이슈 둘(#9 본체, #10 배포), Windows 설치 파일과 macOS dmg. 출처 `app://daifugo`, appId `com.khkim.daifugo` 는 동결 계약. 진행은 단계마다 새 에이전트가 구현하고 다른 에이전트가 검토(사용자 선택)
+- 2026-12-14 Origin 측정: app:// 페이지의 fetch 가 보내는 `Origin` 은 `app://daifugo`(사전 요청, 본 요청 모두). df-ai `ALLOWED_ORIGINS` 에 그대로 더함. 재배포는 사용자 승인 뒤
 - 2026-12-14 허브 등록: 허브는 `khkim3115/khkim3115.github.io`(로컬 `D:\project\khkim3115.github.io`, `D:\project\khkim3115` 는 프로필 README 레포). 십이장기와 같은 방식(허브 이슈, 브랜치, PR, squash 머지)으로 카드 추가. 소개 문구 "같은 숫자를 더 세게 내거나 패스하며 먼저 손패를 비우는 트럼프 계급 카드놀이. 난이도별 AI와 3~6명 온라인 대전", 태그 '솔로 AI', '온라인 멀티'. 트레이 앱(⑨)을 내면 '트레이 앱' 태그를 더함
 - 2026-12-14 '← 보드게임 모음' 링크는 홈 제목 위에만 둠(대기실, 게임 화면에서 누르면 확인 없이 방을 떠나게 됨). 설치한 앱에서는 숨김, 방 만들기와 참가 요청 중에는 막음
 - 2026-12-14 손패 RLS 설계 승인: df_hands 는 본인 행만 select, Realtime 에 싣지 않고 방 version 이 바뀔 때 다시 읽음. df_exchanges 는 주고받은 두 사람만. Realtime 표 두 개(df_rooms, df_room_players)는 replica identity 기본값

@@ -2,6 +2,33 @@
 
 세션마다 한 절. 무엇을 했고, 어디서 멈췄고, 다음에 무엇을 할지 적음. 최신이 위.
 
+## 2026-12-14 업무 PC (⑨ 트레이 앱, 진행 중)
+
+- 형제 레포 desktop/ 비교(요트다이스, 나인 멘스 모리스는 popup.html, 스플렌더, 십이장기는 src/tray 전용 작은 화면을 app:// 로). 대부호는 손패 최대 18장, 자리 6개라 웹 화면을 재사용하는 쪽으로 정함
+- 설계 `docs/superpowers/specs/2026-12-14-tray-app-design.md`, 계획 `docs/superpowers/plans/2026-12-14-tray-app.md`(13단계) 승인. 배포 이슈 #10 을 사용자 확인 뒤 만듦
+- 진행 방식: 단계마다 새 에이전트가 구현하고 다른 에이전트가 검토. 에이전트 장부(`.superpowers/sdd/`)는 git 밖이라 판단과 넘길 것을 아래에 옮겨 적음
+- 끝난 단계(브랜치 feat/9-tray-app, push 함)
+  - 1 Electron 45.7.0 설치, Origin 측정 `app://daifugo`(1d02af1)
+  - 2 `requestActionWithSource`(AI 워커가 답했는지)(eb1a18c)
+  - 3 화면 고르기 `Screens` 분리, 홈 허브 링크와 설치 버튼을 밖에서 넣음(476fe20)
+  - 4 트레이 빌드 `npm run build:tray`(CSP meta, `tray-build.json`, 웹과 트레이 양방향 빌드 가드)(bda7a35)
+  - 5 트레이 화면(제목 줄, Esc 숨김, 판 진행 중 신호, 스모크 AI 훅)(4550932)
+  - 6 app:// 요청 판정, `tray-build.json` 검증(54c21fb, 7f3b12f)
+  - 7 보안 처리기 순수 모듈(10cba35, 8c51ce1)
+  - 8 창 숨김 규칙, 배치, 설정, 자동 실행, 트레이 메뉴 순수 모듈(7de2f3c)
+  - 9 main.js, preload.js 배선(ab35509). 구현만 끝남, **검토 전**. 시험 329개 통과, typecheck 통과. 개발 실행이 뜨고(렌더러 sandbox, stderr 비어 있음) 두 번째 실행은 바로 끝나고 `--hidden` 은 창 없이 뜸. 구현 에이전트가 감싼 실행으로 홈 화면, 브리지 다섯 키(얼림), 고정 상태 되돌려 보내기, 200/404/405/HEAD 헤더, 외부 탐색, window.open, 알림, 위치 거부를 확인함. 150% 배율에서 `getBounds()` 가 1~2px 커지는 현상이 있어 이동만 했을 때는 마지막으로 정한 크기를 저장하고 실제 크기 변경 때만 잰 크기를 저장하게 함
+  - Task 9 구현 에이전트가 남긴 우려(검토 때 볼 것): Windows 트레이 더블클릭 처리 없음(열자마자 숨을 수 있음), 판 중 렌더러가 죽으면 판 진행 중 값이 남아 바깥 클릭으로 안 숨음, 시작 오류 상자가 스모크를 막을 수 있고 로그인 항목 판정의 `smoke: false` 가 고정값이라 Task 10 이 바꿔야 함, macOS 갈래 미확인
+- 판단(계획과 다르게 정한 것)
+  - Task 9 의 main.js 는 스모크 코드를 넣지 않고 연결점만 둠(showWindow(reason), hideWindow(reason), onTrayClick(), buildMenuTemplate(), 판 진행 중 값, 탐색 가드의 open/record 주입). Task 10 이 스모크 인자, 프로필, 기록 전용 대체, 실행기 연결을 main.js 에 더함
+  - Task 11 은 1~5단계(코드, 시험, build:ai, 커밋, push)만 차례대로 하고, 6~7단계(df-ai 배포 승인, 사용자가 트레이 앱으로 한 판)는 Task 12, 13 문서 뒤 한 번의 사용자 확인 지점으로 미룸. 같은 지점에서 최종 리뷰(code-review)와 main 머지, 이슈 닫기를 물음
+  - Task 9 는 개발 실행이 뜨는지만 확인(트레이 클릭, 끌기 같은 손 확인은 Task 10 스모크와 사용자 확인 지점이 대신함)
+  - Task 6: `parseTrayBuild` 가 로컬 http Supabase 출처(localhost, 127.0.0.1)도 받음(`buildTrayCsp` 가 내는 값이라서)
+  - Task 8: 계획의 위치 기대값 y 277 은 계산 실수. 작업영역 안으로 맞추면 272 가 맞음
+- Task 10 에 넘길 것: 405 응답 `Allow: GET, HEAD`, 설정 쓰기 실패는 잡아서 한 줄 로그, 창 크기 변경은 크기 비교로 따로 저장(`isUserMove` 는 x, y 만 봄), 고정 상태는 바뀔 때마다 `df-pinned` 로 렌더러에 다시 보냄(Task 9 에서 넣기로 한 것들. 빠졌으면 Task 10 검토에서 확인)
+- 마지막 리뷰에서 볼 작은 것: 빌드 가드가 루트 경로가 다르면(심볼릭 링크, 8.3 경로) 그냥 통과함, `virtual:pwa` 는 가드가 아니라 해석 실패로 막힘, 출력 검사에 style=, on*= 속성과 base 검사 없음, 고정 단추 aria-label 없음, Esc 가 defaultPrevented 를 안 봄, `?smoke` 판정이 includes, 저장 크기 하한 없음(1x1 복원), links 시험에 백슬래시, 끝 점, 대문자, %2F, IDN, :443 경우 없음, 열기 허용 주소에 사용자 동작 확인 없음
+- 집 PC 준비: clone 뒤 git 설정(CLAUDE.md '브랜치와 커밋'), `git switch feat/9-tray-app`, `npm ci`, `npm --prefix desktop ci`, `node desktop/node_modules/electron/install.js`(약 100MB). 실서버 손 확인은 `.env.local`(CLAUDE.md '.env.local 만들기')이 있어야 함
+- 다음: Task 9 검토(기준 7de2f3c..ab35509, 위 우려 포함)부터, 10 스모크, 11 df-ai 허용 출처, 12 CI 트레이 스모크 잡, 13 문서. 그 뒤 사용자 확인 지점(df-ai 배포 승인, 트레이 앱으로 AI 방 한 판, 최종 리뷰, main 머지, #9 닫기 여부)
+
 ## 2026-12-14 업무 PC (⑧ 보드게임 허브 등록)
 
 - 허브 레포는 `khkim3115/khkim3115.github.io` 임을 확인(지시서의 `D:\project\khkim3115` 는 프로필 README 레포). `D:\project\khkim3115.github.io` 에 clone, 로컬 git 설정(noreply 작성자, gh 자격 증명)
