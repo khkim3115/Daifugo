@@ -11,7 +11,7 @@
 | ② | #2 | src/core 규칙 엔진: 두 방 규칙, 7절 추가 룰 전부, 세션 점수 | 완료 |
 | ③ | #3 | Supabase: df_ 테이블, SECURITY DEFINER RPC, 손패 RLS, plpgsql 규칙, PGlite 대조 | 완료 (서버 적용, main 머지) |
 | ④ | #4 | 온라인 화면: 홈, 대기실, 게임, 교환, 판 결과, 세션 결과, 방 규칙 표시 | 완료 (실서버 시험 통과, main 머지) |
-| ⑤ | #5 | GitHub Pages 배포 (deploy.yml, repo Variables, Pages 설정) | 설정 완료(2026-12-14). 전체 머지 뒤 배포본 확인 중 |
+| ⑤ | #5 | GitHub Pages 배포 (deploy.yml, repo Variables, Pages 설정) | 완료 (Variables, Pages 설정, 배포본에서 방 만들기와 Realtime 연결 확인) |
 | ⑥ | #6 | 혼자 하기: 사람 1명과 AI 2~5명, Web Worker. 온라인 빈자리 AI 는 설계안을 보이고 물음 | 진행: 혼자 하기 main 머지. 온라인 AI 자리(df-ai) 남음 |
 | ⑦ | #7 | 채팅 (df_chat 테이블, df_send_chat RPC) | 완료 (서버 적용, main 머지) |
 | ⑧ | #8 | PWA, 보드게임 허브 등록 (허브 레포 khkim3115) | 진행: PWA main 머지. 허브 등록 남음 |
