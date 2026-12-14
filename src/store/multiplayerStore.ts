@@ -1,0 +1,378 @@
+// 온라인 방 스토어. 쓰기는 df_* RPC 로만 하고, 읽기는 Realtime 구독과 회원 SELECT(RLS) 재조회, 끊긴 동안은 폴링
+// - 방 행의 version 이 지금보다 낮은 스냅샷은 버림(재조회 응답이 실시간 사건보다 늦게 올 수 있음)
+// - 손패(df_hands)와 교환(df_exchanges)은 Realtime 에 없음. 방 version 이 바뀔 때마다 다시 읽음
+// - Realtime DELETE 는 필터가 걸리지 않으므로 payload.old.id 가 내 방(자리)일 때만 처리
+// - Supabase 클라이언트는 lib/loadSupabase 의 약속 하나로만 불러옴(첫 화면 번들에서 뺌)
+import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
+import { create } from 'zustand';
+import type { PlayKind } from '../core/play';
+import type { RoomMode, RuleOptions } from '../core/rules';
+import { describeEvent } from '../core/view';
+import { loadSupabase } from '../lib/loadSupabase';
+import { type ExchangeRow, type PlayerRow, ROOM_COLUMNS, type RoomRow, errorText, isNewerRoom } from './mpModel';
+
+const POLL_MS = 4000;
+const NICK_KEY = 'df_nickname';
+const CODE_KEY = 'df_room_code';
+
+export interface RoomRules {
+  mode: RoomMode;
+  options: Partial<RuleOptions>;
+  rounds: number;
+  turnSeconds: number;
+}
+
+export interface Toast {
+  id: number;
+  text: string;
+}
+
+interface MpState {
+  busy: boolean;
+  sending: boolean;
+  error: string | null;
+  live: boolean;
+  myUserId: string | null;
+  room: RoomRow | null;
+  players: PlayerRow[];
+  hand: number[];
+  exchanges: ExchangeRow[];
+  /** 서버 시계 - 기기 시계(ms) */
+  offsetMs: number;
+  toasts: Toast[];
+
+  createRoom(nickname: string, rules: RoomRules): Promise<boolean>;
+  joinRoom(code: string, nickname: string): Promise<boolean>;
+  updateRules(rules: RoomRules): Promise<void>;
+  startGame(): Promise<void>;
+  play(cards: number[], kind: PlayKind, low: number | null): Promise<boolean>;
+  pass(): Promise<boolean>;
+  exchange(cards: number[]): Promise<boolean>;
+  leave(): Promise<void>;
+  clearError(): void;
+  dismissToast(id: number): void;
+}
+
+export function readStored(key: string): string | null {
+  try {
+    return typeof localStorage === 'undefined' ? null : localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+export function writeStored(key: string, value: string | null) {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    if (value === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, value);
+  } catch {
+    // 저장소를 못 쓰는 환경(사생활 모드 등)은 무시
+  }
+}
+
+export const storedNickname = () => readStored(NICK_KEY) ?? '';
+export const storedRoomCode = () => readStored(CODE_KEY);
+
+// 구독 자원은 화면 상태가 아니라 모듈에 둠
+let channel: RealtimeChannel | null = null;
+let channelClient: SupabaseClient | null = null;
+let currentRoomId: string | null = null;
+let pollTimer: ReturnType<typeof setInterval> | null = null;
+let tickTimer: ReturnType<typeof setInterval> | null = null;
+let onVisible: (() => void) | null = null;
+let privateLoading = false;
+let privateDirty = false;
+let lastTimeoutFor: string | null = null;
+let shown = { seq: -1, count: 0 };
+let toastId = 0;
+
+export const useMultiplayerStore = create<MpState>((set, get) => {
+  function noteServerTime(iso: string | undefined | null) {
+    if (!iso) return;
+    const t = Date.parse(iso);
+    if (Number.isFinite(t)) set({ offsetMs: t - Date.now() });
+  }
+
+  function pushToasts(room: RoomRow) {
+    const evs = room.last_events ?? [];
+    let start = 0;
+    if (room.event_seq === shown.seq) start = shown.count;
+    else if (room.event_seq < shown.seq) return;
+    if (start >= evs.length) return;
+    shown = { seq: room.event_seq, count: evs.length };
+    const names = namesBySeat(get().players);
+    const fresh = evs
+      .slice(start)
+      .filter((e) => e.type !== 'play' && e.type !== 'pass' && e.type !== 'exchange')
+      .map((e) => ({ id: ++toastId, text: describeEvent(e, names) }))
+      .filter((t) => t.text);
+    if (fresh.length) set((s) => ({ toasts: [...s.toasts, ...fresh].slice(-5) }));
+  }
+
+  function applyRoom(next: RoomRow) {
+    const cur = get().room;
+    if (!isNewerRoom(cur, next)) return;
+    const changed = !cur || cur.version !== next.version || cur.id !== next.id;
+    if (cur === null || cur.id !== next.id) shown = { seq: next.event_seq, count: next.last_events?.length ?? 0 };
+    set({ room: next });
+    if (changed) {
+      pushToasts(next);
+      void loadPrivate(next.id);
+    }
+  }
+
+  function unsubscribe() {
+    currentRoomId = null;
+    if (pollTimer) clearInterval(pollTimer);
+    pollTimer = null;
+    if (tickTimer) clearInterval(tickTimer);
+    tickTimer = null;
+    if (onVisible && typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisible);
+    onVisible = null;
+    if (channel && channelClient) void channelClient.removeChannel(channel);
+    channel = null;
+    channelClient = null;
+  }
+
+  function closeRoom(message: string | null) {
+    unsubscribe();
+    writeStored(CODE_KEY, null);
+    set({ room: null, players: [], hand: [], exchanges: [], sending: false, live: false, toasts: [], error: message });
+  }
+
+  /** 내 손패와 교환 기록. 읽는 동안 또 바뀌면 끝난 뒤 한 번 더 읽음 */
+  async function loadPrivate(roomId: string): Promise<void> {
+    if (privateLoading) {
+      privateDirty = true;
+      return;
+    }
+    privateLoading = true;
+    try {
+      do {
+        privateDirty = false;
+        const { supabase } = await loadSupabase();
+        const [handRes, exRes] = await Promise.all([
+          supabase.from('df_hands').select('cards').eq('room_id', roomId).maybeSingle(),
+          supabase.from('df_exchanges').select('round_no, idx, rich_seat, poor_seat, cnt, given, returned').eq('room_id', roomId),
+        ]);
+        if (currentRoomId !== roomId) return;
+        if (!handRes.error) set({ hand: (handRes.data?.cards as number[] | undefined) ?? [] });
+        if (!exRes.error) set({ exchanges: (exRes.data as ExchangeRow[]) ?? [] });
+      } while (privateDirty);
+    } catch {
+      // 네트워크 오류: 다음 version 변경이나 폴링에서 다시 읽음
+    } finally {
+      privateLoading = false;
+    }
+  }
+
+  async function refetch(roomId: string): Promise<void> {
+    try {
+      const { supabase } = await loadSupabase();
+      const [roomRes, playersRes] = await Promise.all([
+        supabase.from('df_rooms').select(ROOM_COLUMNS).eq('id', roomId).maybeSingle(),
+        supabase.from('df_room_players').select('*').eq('room_id', roomId).order('seat'),
+      ]);
+      if (currentRoomId !== roomId || roomRes.error || playersRes.error) return;
+      if (!roomRes.data) {
+        closeRoom('방이 닫혔습니다.');
+        return;
+      }
+      set({ players: playersRes.data as PlayerRow[] });
+      applyRoom(roomRes.data as unknown as RoomRow);
+      void loadPrivate(roomId);
+    } catch {
+      // 네트워크 오류: 다음 폴링에서 다시 읽음
+    }
+  }
+
+  function setLive(roomId: string, live: boolean) {
+    if (currentRoomId !== roomId) return;
+    set({ live });
+    if (live) {
+      if (pollTimer) clearInterval(pollTimer);
+      pollTimer = null;
+      void refetch(roomId);
+    } else if (!pollTimer) {
+      pollTimer = setInterval(() => void refetch(roomId), POLL_MS);
+    }
+  }
+
+  /** 마감이 지나면 df_timeout 을 부름(아무 회원이나. 서버가 한 번만 처리함). 여럿이 동시에 부르지 않게 조금씩 늦춤 */
+  function startTicker(roomId: string) {
+    const jitter = 300 + Math.floor(Math.random() * 900);
+    tickTimer = setInterval(() => {
+      const { room, offsetMs } = get();
+      if (!room || room.id !== roomId || !room.deadline) return;
+      if (!['exchange', 'playing', 'round_end'].includes(room.status)) return;
+      if (Date.now() + offsetMs < Date.parse(room.deadline) + jitter) return;
+      const key = `${room.deadline}:${room.version}`;
+      if (lastTimeoutFor === key) return;
+      lastTimeoutFor = key;
+      void (async () => {
+        try {
+          const { supabase } = await loadSupabase();
+          await supabase.rpc('df_timeout', { p_room: roomId });
+        } catch {
+          // 다른 회원이 처리했거나 네트워크 오류
+        }
+        void refetch(roomId);
+      })();
+    }, 500);
+  }
+
+  function subscribe(supabase: SupabaseClient, roomId: string) {
+    unsubscribe();
+    currentRoomId = roomId;
+    channelClient = supabase;
+    channel = supabase
+      .channel(`df:${roomId}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'df_rooms', filter: `id=eq.${roomId}` }, (payload) => {
+        if (currentRoomId !== roomId) return;
+        noteServerTime(payload.commit_timestamp);
+        if (payload.eventType === 'DELETE') {
+          if ((payload.old as { id?: string } | null)?.id === roomId) closeRoom('방이 닫혔습니다.');
+          return;
+        }
+        const row = payload.new as RoomRow;
+        if (row.id !== roomId) return;
+        applyRoom(row);
+      })
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'df_room_players', filter: `room_id=eq.${roomId}` },
+        (payload) => {
+          if (currentRoomId !== roomId) return;
+          if (payload.eventType === 'DELETE') {
+            const oldId = (payload.old as { id?: string } | null)?.id;
+            if (!get().players.some((p) => p.id === oldId)) return;
+            set((s) => ({ players: s.players.filter((p) => p.id !== oldId) }));
+            return;
+          }
+          const row = payload.new as PlayerRow;
+          if (row.room_id !== roomId) return;
+          if (row.user_id === get().myUserId && row.left_at) return closeRoom(null);
+          set((s) => ({
+            players: [...s.players.filter((p) => p.id !== row.id), row].sort((a, b) => (a.seat ?? 99) - (b.seat ?? 99)),
+          }));
+        },
+      )
+      .subscribe((status) => setLive(roomId, status === 'SUBSCRIBED'));
+    if (typeof document !== 'undefined') {
+      onVisible = () => {
+        if (document.visibilityState === 'visible') void refetch(roomId);
+      };
+      document.addEventListener('visibilitychange', onVisible);
+    }
+    startTicker(roomId);
+    // 구독이 붙기 전까지 폴링
+    pollTimer = setInterval(() => void refetch(roomId), POLL_MS);
+  }
+
+  async function enter(fn: 'df_create_room' | 'df_join_room', args: Record<string, unknown>, nickname: string) {
+    if (get().busy) return false;
+    set({ busy: true, error: null });
+    try {
+      const { supabase, ensureAnonSession } = await loadSupabase();
+      const userId = await ensureAnonSession();
+      if (!userId) throw new Error('not authenticated');
+      const { data, error } = await supabase.rpc(fn, args);
+      if (error) throw new Error(error.message);
+      const res = data as { room_id: string; code: string; server_now?: string };
+      noteServerTime(res.server_now);
+      writeStored(NICK_KEY, nickname);
+      writeStored(CODE_KEY, res.code);
+      set({ myUserId: userId, room: null, players: [], hand: [], exchanges: [], toasts: [] });
+      subscribe(supabase, res.room_id);
+      await refetch(res.room_id);
+      return true;
+    } catch (e) {
+      set({ error: errorText((e as Error).message) });
+      return false;
+    } finally {
+      set({ busy: false });
+    }
+  }
+
+  /** 행동 RPC 공통: 보내는 동안 잠그고, 끝나면 다시 읽음 */
+  async function act(fn: string, args: Record<string, unknown>): Promise<boolean> {
+    const room = get().room;
+    if (!room || get().sending) return false;
+    set({ sending: true, error: null });
+    try {
+      const { supabase } = await loadSupabase();
+      const { error } = await supabase.rpc(fn, { p_room: room.id, ...args });
+      if (error) throw new Error(error.message);
+      return true;
+    } catch (e) {
+      set({ error: errorText((e as Error).message) });
+      return false;
+    } finally {
+      set({ sending: false });
+      if (currentRoomId === room.id) void refetch(room.id);
+    }
+  }
+
+  return {
+    busy: false,
+    sending: false,
+    error: null,
+    live: false,
+    myUserId: null,
+    room: null,
+    players: [],
+    hand: [],
+    exchanges: [],
+    offsetMs: 0,
+    toasts: [],
+
+    createRoom: (nickname, rules) =>
+      enter(
+        'df_create_room',
+        {
+          p_nickname: nickname,
+          p_mode: rules.mode,
+          p_options: rules.options,
+          p_rounds: rules.rounds,
+          p_turn_seconds: rules.turnSeconds,
+        },
+        nickname,
+      ),
+    joinRoom: (code, nickname) => enter('df_join_room', { p_code: code, p_nickname: nickname }, nickname),
+    updateRules: async (rules) => {
+      await act('df_update_rules', {
+        p_mode: rules.mode,
+        p_options: rules.options,
+        p_rounds: rules.rounds,
+        p_turn_seconds: rules.turnSeconds,
+      });
+    },
+    startGame: async () => {
+      await act('df_start_game', {});
+    },
+    play: (cards, kind, low) => act('df_play', { p_cards: cards, p_kind: kind, p_low: low }),
+    pass: () => act('df_pass', {}),
+    exchange: (cards) => act('df_exchange', { p_cards: cards }),
+    leave: async () => {
+      const room = get().room;
+      closeRoom(null);
+      if (!room) return;
+      try {
+        const { supabase } = await loadSupabase();
+        await supabase.rpc('df_leave_room', { p_room: room.id });
+      } catch {
+        // 나가기 실패는 서버의 시간 초과 처리로 이어짐
+      }
+    },
+    clearError: () => set({ error: null }),
+    dismissToast: (id) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),
+  };
+});
+
+/** 자리 순서의 닉네임 목록 */
+export function namesBySeat(players: readonly PlayerRow[]): string[] {
+  const out: string[] = [];
+  for (const p of players) if (p.seat !== null) out[p.seat] = p.nickname;
+  return out;
+}
