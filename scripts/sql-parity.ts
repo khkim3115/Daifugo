@@ -35,6 +35,8 @@ import {
 } from '../src/core/round';
 import { type RuleConfig, type RuleOptions, makeConfig } from '../src/core/rules';
 import { rerankPlaces, roundPoints } from '../src/core/session';
+import type { Difficulty } from '../src/engine/ai';
+import { type BotView, botMove, botViewFromRound, moveToAction } from '../src/engine/botTurn';
 
 const USAGE = '사용법: npm run test:sql -- [--deep] [--games N] [--seed S] [--sql <schema.sql 대신 쓸 전체 누적본>]';
 function readOptions() {
@@ -152,7 +154,7 @@ async function freshDb() {
 
 /* ── 도우미 ───────────────────────────────────────────────────────────── */
 
-type Role = 'anon' | 'authenticated';
+type Role = 'anon' | 'authenticated' | 'service_role';
 type Row = Record<string, any>;
 const uid = () => randomUUID();
 const same = (a: unknown, b: unknown) => canon(a) === canon(b);
@@ -316,6 +318,17 @@ const PUBLIC_RPCS: Record<string, { args: string[]; returns: string }> = {
   df_timeout: { args: ['p_room uuid'], returns: 'boolean' },
   df_leave_room: { args: ['p_room uuid'], returns: 'void' },
   df_send_chat: { args: ['p_room uuid', 'p_body text'], returns: 'void' },
+  df_add_bot: { args: ['p_room uuid', 'p_level text'], returns: 'void' },
+  df_remove_bot: { args: ['p_room uuid', 'p_seat integer'], returns: 'void' },
+};
+
+/** Edge Function df-ai 만 부르는 RPC(service_role 전용). 이름, 인자, 반환은 df-ai 와의 계약 */
+const SERVICE_RPCS: Record<string, { args: string[]; returns: string }> = {
+  df_bot_view: { args: ['p_room uuid'], returns: 'jsonb' },
+  df_bot_act: {
+    args: ['p_room uuid', 'p_version integer', 'p_seat integer', 'p_type text', 'p_cards smallint[]', 'p_kind text', 'p_low integer'],
+    returns: 'boolean',
+  },
 };
 
 /** df_ 테이블에서 anon, authenticated, PUBLIC 에 남겨 둘 권한. 여기 없는 것은 모두 회수돼 있어야 함 */
@@ -330,11 +343,13 @@ const REALTIME_TABLES = ['df_chat', 'df_room_players', 'df_rooms'];
 
 {
   const AUTH_FNS = new Set([...Object.keys(PUBLIC_RPCS), 'df_is_member']);
-  const fns = await su<{ name: string; args: string; returns: string; nargs: number; ndefaults: number; definer: boolean; anon: boolean; auth: boolean; pub: boolean; cfg: string }>(`
+  const SERVICE_FNS = new Set(Object.keys(SERVICE_RPCS));
+  const fns = await su<{ name: string; args: string; returns: string; nargs: number; ndefaults: number; definer: boolean; anon: boolean; auth: boolean; svc: boolean; pub: boolean; cfg: string }>(`
     select p.proname as name, pg_get_function_identity_arguments(p.oid) as args, pg_get_function_result(p.oid) as returns,
       p.pronargs as nargs, p.pronargdefaults as ndefaults, p.prosecdef as definer,
       has_function_privilege('anon', p.oid, 'EXECUTE') as anon,
       has_function_privilege('authenticated', p.oid, 'EXECUTE') as auth,
+      has_function_privilege('service_role', p.oid, 'EXECUTE') as svc,
       exists (select 1 from aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
               where a.grantee = 0 and a.privilege_type = 'EXECUTE') as pub,
       coalesce(array_to_string(p.proconfig, ';'), '') as cfg
@@ -346,7 +361,8 @@ const REALTIME_TABLES = ['df_chat', 'df_room_players', 'df_rooms'];
     if (f.auth !== AUTH_FNS.has(f.name)) fail(`authenticated 실행권 ${f.name}: ${f.auth}`);
     if (f.anon) fail(`anon 실행권 ${f.name}`);
     if (!f.cfg.startsWith('search_path=public')) fail(`${f.name} search_path 없음: ${f.cfg}`);
-    if (f.definer !== (AUTH_FNS.has(f.name))) fail(`${f.name} SECURITY DEFINER 여부 ${f.definer}`);
+    if (f.definer !== (AUTH_FNS.has(f.name) || SERVICE_FNS.has(f.name))) fail(`${f.name} SECURITY DEFINER 여부 ${f.definer}`);
+    if (SERVICE_FNS.has(f.name) && !f.svc) fail(`service_role 실행권 없음 ${f.name}`);
   }
   const rels = await su<{ relname: string; relkind: string; rls: boolean; ident: string; grants: string[] }>(`
     select c.relname, c.relkind, c.relrowsecurity as rls, c.relreplident as ident,
@@ -370,6 +386,12 @@ const REALTIME_TABLES = ['df_chat', 'df_room_players', 'df_rooms'];
   if (!same(pubs.map((p) => p.tablename), REALTIME_TABLES)) fail(`Realtime 대상 ${canon(pubs)} / 허용 ${canon(REALTIME_TABLES)}`);
   ok('권한 매트릭스, RLS, Realtime 대상 확인');
 
+  for (const [name, want] of Object.entries(SERVICE_RPCS)) {
+    const found = fns.filter((f) => f.name === name);
+    if (found.length !== 1 || found[0].args !== want.args.join(', ') || found[0].returns !== want.returns) {
+      fail(`서비스 RPC ${name} 시그니처: ${canon(found.map((f) => `(${f.args}) → ${f.returns}`))}`);
+    }
+  }
   for (const [name, want] of Object.entries(PUBLIC_RPCS)) {
     const found = fns.filter((f) => f.name === name);
     if (found.length !== 1) {
@@ -389,6 +411,10 @@ const REALTIME_TABLES = ['df_chat', 'df_room_players', 'df_rooms'];
   await expectErr('anon 이 방 만들기', u, 'df_create_room', { p_nickname: 'x' }, 'permission denied', 'anon');
   await expectErr('authenticated 가 df__deal', u, 'df__deal', { p_room: u, p_deck: '{}', p_first: 0 }, 'permission denied');
   await expectErr('authenticated 가 df__cleanup_rooms', u, 'df__cleanup_rooms', {}, 'permission denied');
+  await expectErr('authenticated 가 df_bot_view', u, 'df_bot_view', { p_room: u }, 'permission denied');
+  await expectErr('authenticated 가 df_bot_act', u, 'df_bot_act', { p_room: u, p_version: 0, p_seat: 0, p_type: 'pass' }, 'permission denied');
+  await expectErr('anon 이 df_bot_view', u, 'df_bot_view', { p_room: u }, 'permission denied', 'anon');
+  await expectErr('anon 이 df_add_bot', u, 'df_add_bot', { p_room: u }, 'permission denied', 'anon');
   for (const stmt of [
     `insert into public.df_rooms(code, host_id) values ('ZZZZZZ', '${u}')`,
     `update public.df_rooms set status = 'finished'`,
@@ -873,6 +899,207 @@ async function playSession(cfg: (typeof CONFIGS)[number], n: number, rand: () =>
   const kept = await su<{ n: number }>('select count(*)::int as n from public.df_chat where room_id = $1', [id]);
   if (kept[0].n !== 200) fail(`채팅 200개 정리 ${kept[0].n}`);
   ok('채팅: 회원만 읽기, 보낸 사람은 서버가 채움, 자르기, 도배 제한, 대기실 나가기 정리, 200개 정리');
+}
+
+/* ── 8. 봇 자리(온라인 AI) ───────────────────────────────────────────── */
+
+const svc = <T = unknown>(fn: string, args: Record<string, unknown>) => rpc<T>(null, fn, args, 'service_role');
+
+async function seatRows(id: string) {
+  return su<{ seat: number | null; nickname: string; bot_level: string | null; is_host: boolean; user_id: string }>(
+    'select seat, nickname, bot_level, is_host, user_id from public.df_room_players where room_id = $1 order by seat',
+    [id],
+  );
+}
+
+// 8-1. 대기실에서 봇 넣고 빼기, 오류, 봇 손패 RLS
+{
+  await freshDb();
+  const [h, b, x] = [uid(), uid(), uid()];
+  const room = await rpc<Entered>(h, 'df_create_room', { p_nickname: '방장' });
+  const id = room.room_id;
+  await rpc(b, 'df_join_room', { p_code: room.code, p_nickname: 'b' });
+  await expectErr('방장 아닌 사람이 봇 추가', b, 'df_add_bot', { p_room: id, p_level: 'easy' }, 'only host');
+  await expectErr('비회원이 봇 추가', x, 'df_add_bot', { p_room: id }, 'only host');
+  await expectErr('난이도 값', h, 'df_add_bot', { p_room: id, p_level: 'expert' }, 'bad level');
+  await expectErr('없는 방에 봇 추가', h, 'df_add_bot', { p_room: uid() }, 'room not found');
+  const v0 = (await roomRow(id)).version;
+  await rpc(h, 'df_add_bot', { p_room: id });
+  await rpc(h, 'df_add_bot', { p_room: id, p_level: 'hard' });
+  if ((await roomRow(id)).version <= v0) fail('봇 추가가 방 version 을 올리지 않음');
+  let rows = await seatRows(id);
+  const shape = (rs: typeof rows) => rs.map((r) => [r.seat, r.nickname, r.bot_level, r.is_host]);
+  if (!same(shape(rows), [[0, '방장', null, true], [1, 'b', null, false], [2, 'AI 1', 'normal', false], [3, 'AI 2', 'hard', false]])) {
+    fail(`봇 추가 결과 ${canon(shape(rows))}`);
+  }
+  if (rows.some((r) => r.bot_level && (r.user_id === h || r.user_id === b))) fail('봇 user_id 가 사람과 같음');
+  await expectErr('방장 아닌 사람이 봇 빼기', b, 'df_remove_bot', { p_room: id, p_seat: 3 }, 'only host');
+  await expectErr('사람 자리 빼기', h, 'df_remove_bot', { p_room: id, p_seat: 1 }, 'not a bot');
+  await expectErr('빈 자리 빼기', h, 'df_remove_bot', { p_room: id, p_seat: 5 }, 'not a bot');
+  await rpc(h, 'df_remove_bot', { p_room: id, p_seat: 2 });
+  // 빈 자리와 빈 번호를 다시 씀
+  await rpc(h, 'df_add_bot', { p_room: id, p_level: 'easy' });
+  rows = await seatRows(id);
+  if (!same(shape(rows).slice(2), [[2, 'AI 1', 'easy', false], [3, 'AI 2', 'hard', false]])) fail(`봇 다시 넣기 ${canon(shape(rows))}`);
+  await rpc(h, 'df_add_bot', { p_room: id });
+  await rpc(h, 'df_add_bot', { p_room: id });
+  await expectErr('7번째 자리 봇', h, 'df_add_bot', { p_room: id }, 'room is full');
+  await expectErr('봇으로 가득 찬 방 참가', x, 'df_join_room', { p_code: room.code, p_nickname: 'x' }, 'room is full');
+  await rpc(h, 'df_start_game', { p_room: id });
+  await expectErr('시작 뒤 봇 추가', h, 'df_add_bot', { p_room: id }, 'not in lobby');
+  await expectErr('시작 뒤 봇 빼기', h, 'df_remove_bot', { p_room: id, p_seat: 2 }, 'not in lobby');
+  if ((await su('select 1 from public.df_hands where room_id = $1', [id])).length !== 6) fail('봇 손패가 없음');
+  for (const u of [h, b]) {
+    const seen = await visible<{ user_id: string }>(u, 'select user_id from public.df_hands where room_id = $1', [id]);
+    if (seen.length !== 1 || seen[0].user_id !== u) fail(`봇 손패 RLS: 본 행 ${canon(seen)}`);
+  }
+  // 사람 차례면 할 일 없음, 봇 차례면 그 봇
+  const r = await roomRow(id);
+  const v = await svc<BotView | null>('df_bot_view', { p_room: id });
+  if (r.turn <= 1 ? v !== null : v?.seat !== r.turn) fail(`차례 ${r.turn} 의 df_bot_view ${canon(v)}`);
+  // 사람 자리를 봇 자리로 속여 두지 못함
+  await expectErr('사람 자리로 df_bot_act', null, 'df_bot_act', { p_room: id, p_version: r.version, p_seat: 1, p_type: 'pass' }, 'not a bot', 'service_role');
+  await expectErr('봇 행동 종류', null, 'df_bot_act', { p_room: id, p_version: r.version, p_seat: 2, p_type: 'jump' }, 'bad action', 'service_role');
+  ok('봇 자리: 방장만 대기실에서 넣고 뺌, 닉네임과 빈 자리, 가득 참, 봇 손패는 아무도 못 봄, 서비스 RPC 검사');
+}
+
+// 8-2. 사람과 봇이 섞인 세션: 봇 차례는 df_bot_view, TS AI, df_bot_act 로 두며 매 행동 TS 엔진과 대조
+async function playBotSession(cfg: (typeof CONFIGS)[number], layout: (Difficulty | null)[], rand: () => number, rounds: number) {
+  await freshDb();
+  const config = makeConfig(cfg.mode, cfg.options);
+  const n = layout.length;
+  const users: (string | null)[] = layout.map((l) => (l ? null : uid()));
+  const host = users[0]!;
+  const c = await rpc<Entered>(host, 'df_create_room', { p_nickname: '방장', p_mode: cfg.mode, p_options: JSON.stringify(cfg.options), p_rounds: rounds });
+  const id = c.room_id;
+  for (let i = 1; i < n; i++) {
+    if (layout[i]) await rpc(host, 'df_add_bot', { p_room: id, p_level: layout[i] });
+    else await rpc(users[i], 'df_join_room', { p_code: c.code, p_nickname: `참가${i}` });
+  }
+  const isBot = (seat: number) => layout[seat] !== null;
+  let prev: number[] | null = null;
+  for (let roundNo = 1; roundNo <= rounds; roundNo++) {
+    const deck = shuffle(newDeck(), rand);
+    const first = Math.floor(rand() * n);
+    await su('select public.df__deal($1, $2::smallint[], $3)', [id, arr(deck), first]);
+    let s = startRound({ config, n, roundNo, deck, firstSeat: first, prevPlaces: prev });
+    const tag = `봇 ${cfg.name} ${layout.map((l) => l ?? '사람').join(',')} ${roundNo}판`;
+    for (let step = 1; s.phase !== 'done'; step++) {
+      const ctx = `${tag} ${step}번째`;
+      if (step > 800) return fail(`${ctx}: 판이 끝나지 않음`);
+      if (rand() < 0.03) {
+        await su(`update public.df_rooms set deadline = now() - interval '1 second' where id = $1`, [id]);
+        if (!(await rpc<boolean>(host, 'df_timeout', { p_room: id }))) fail(`${ctx}: 마감 뒤 df_timeout 이 처리하지 않음`);
+        for (const a of autoActions(s)) s = applyAction(s, a).state;
+        await compare(`${ctx} 시간 초과`, id, s);
+        bump('봇방 시간 초과');
+        continue;
+      }
+      const pendingHuman = s.phase === 'exchange' ? s.exchanges.filter((e) => e.returned === null && !isBot(e.rich)) : [];
+      const pendingBot = s.phase === 'exchange' ? s.exchanges.some((e) => e.returned === null && isBot(e.rich)) : isBot(s.turn);
+      if (pendingBot && (pendingHuman.length === 0 || rand() < 0.5)) {
+        const r = await roomRow(id);
+        const v = await svc<BotView | null>('df_bot_view', { p_room: id });
+        if (!v) return fail(`${ctx}: 봇 차례인데 df_bot_view 가 null`);
+        const want = botViewFromRound(s, v.seat, layout[v.seat]!, r.version);
+        if (!same(v, want)) return fail(`${ctx}: df_bot_view 서버 ${canon(v)} / 로컬 ${canon(want)}`);
+        const m = botMove(v, Math.floor(rand() * 1e9));
+        const args = {
+          p_room: id,
+          p_version: v.version,
+          p_seat: v.seat,
+          p_type: m.type,
+          p_cards: m.type === 'pass' ? null : arr(m.cards),
+          p_kind: m.type === 'play' ? m.kind : null,
+          p_low: m.type === 'play' ? m.low : null,
+        };
+        // 늦게 온 중복 호출은 반영하지 않음
+        if (rand() < 0.1) {
+          if ((await svc<boolean>('df_bot_act', { ...args, p_version: v.version - 1 })) !== false) fail(`${ctx}: 늦은 version 이 반영됨`);
+          bump('봇 늦은 호출');
+        }
+        if ((await svc<boolean>('df_bot_act', args)) !== true) return fail(`${ctx}: df_bot_act 가 false`);
+        const res = applyAction(s, moveToAction(m, v.seat, s));
+        s = res.state;
+        await compareEvents(`${ctx} 봇`, id, res.events);
+        await compare(`${ctx} 봇`, id, s);
+        bump(`봇 ${m.type}`);
+        continue;
+      }
+      if (rand() < 0.1 && !pendingBot && (await svc('df_bot_view', { p_room: id })) !== null) fail(`${ctx}: 사람 차례인데 df_bot_view 가 있음`);
+      if (s.phase === 'exchange') {
+        const e = pendingHuman[Math.floor(rand() * pendingHuman.length)];
+        const pick = shuffle(s.hands[e.rich], rand).slice(0, e.count);
+        await rpc(users[e.rich], 'df_exchange', { p_room: id, p_cards: arr(pick) });
+        s = applyExchange(s, e.rich, pick);
+        await compare(`${ctx} 교환`, id, s);
+        continue;
+      }
+      const seat = s.turn;
+      const plays = legalPlays(s.hands[seat], s, config);
+      if (s.floor && (plays.length === 0 || rand() < 0.3)) {
+        await rpc(users[seat], 'df_pass', { p_room: id });
+        s = applyPass(s, seat).state;
+      } else {
+        const p = plays[Math.floor(rand() * plays.length)];
+        await rpc(users[seat], 'df_play', { p_room: id, p_cards: arr(p.cards), p_kind: p.kind, p_low: p.kind === 'stair' ? p.rank : null });
+        s = applyPlay(s, seat, p).state;
+      }
+      await compare(ctx, id, s);
+    }
+    const r = await roomRow(id);
+    if (r.status !== (roundNo >= rounds ? 'finished' : 'round_end')) fail(`${tag}: 판 끝 상태 ${r.status}`);
+    if ((await svc('df_bot_view', { p_room: id })) !== null) fail(`${tag}: 판 끝인데 df_bot_view 가 있음`);
+    prev = s.places as number[];
+  }
+}
+
+{
+  const rand = mulberry32(SEED + 7);
+  const layouts: (Difficulty | null)[][] = [
+    [null, 'easy', 'normal'],
+    [null, 'hard', null, 'normal', 'easy'],
+    [null, 'normal', 'normal', 'easy', null, 'hard'],
+  ];
+  for (let g = 0; g < (DEEP ? 3 : 1); g++) {
+    for (const [i, layout] of layouts.entries()) await playBotSession(CONFIGS[(i + g) % CONFIGS.length], layout, rand, 3);
+  }
+  console.log('  ' + ['봇 play', '봇 pass', '봇 exchange', '봇 늦은 호출', '봇방 시간 초과'].map((k) => `${k} ${stats[k] ?? 0}`).join(', '));
+  for (const k of ['봇 play', '봇 pass', '봇 exchange', '봇 늦은 호출']) if (!stats[k]) fail(`봇 세션에서 '${k}' 가 한 번도 나오지 않음`);
+  ok(`사람과 봇이 섞인 세션: df_bot_view = 로컬 view, df_bot_act 매 행동 대조 (${layouts.length * (DEEP ? 3 : 1)}세션)`);
+}
+
+// 8-3. 나가기: 방장은 사람에게, 사람이 다 나가면 정리
+{
+  await freshDb();
+  const [h, b] = [uid(), uid()];
+  const room = await rpc<Entered>(h, 'df_create_room', { p_nickname: '방장' });
+  const id = room.room_id;
+  // 봇이 사람보다 먼저 들어와도 방장은 사람에게 감
+  await rpc(h, 'df_add_bot', { p_room: id });
+  await rpc(b, 'df_join_room', { p_code: room.code, p_nickname: 'b' });
+  await rpc(h, 'df_add_bot', { p_room: id });
+  await rpc(h, 'df_start_game', { p_room: id });
+  await rpc(h, 'df_leave_room', { p_room: id });
+  let r = await roomRow(id);
+  const hostRows = (await seatRows(id)).filter((p) => p.is_host);
+  if (r.host_id !== b || hostRows.length !== 1 || hostRows[0].user_id !== b) fail(`진행 중 방장 승계 ${r.host_id} ${canon(hostRows)}`);
+  await rpc(b, 'df_leave_room', { p_room: id });
+  r = await roomRow(id);
+  if (r.status !== 'abandoned' || r.deadline !== null) fail(`사람이 다 나간 진행 중 방 ${r.status} ${r.deadline}`);
+
+  // 대기실: 방장이 나가면 봇이 아니라 사람이 방장
+  const [h2, c2] = [uid(), uid()];
+  const room2 = await rpc<Entered>(h2, 'df_create_room', { p_nickname: '방장' });
+  await rpc(h2, 'df_add_bot', { p_room: room2.room_id });
+  await rpc(c2, 'df_join_room', { p_code: room2.code, p_nickname: 'c' });
+  await rpc(h2, 'df_leave_room', { p_room: room2.room_id });
+  if ((await roomRow(room2.room_id)).host_id !== c2) fail('대기실 방장 승계가 사람에게 가지 않음');
+  // 대기실: 마지막 사람이 나가면 봇이 남아도 방을 지움
+  await rpc(c2, 'df_leave_room', { p_room: room2.room_id });
+  if ((await su('select 1 from public.df_rooms where id = $1', [room2.room_id])).length !== 0) fail('봇만 남은 대기실이 남음');
+  if ((await su('select 1 from public.df_room_players where room_id = $1', [room2.room_id])).length !== 0) fail('봇 자리가 남음');
+  ok('봇 방 나가기: 방장은 사람에게, 사람이 다 나가면 진행 중은 abandoned, 대기실은 삭제');
 }
 
 await db.close();
