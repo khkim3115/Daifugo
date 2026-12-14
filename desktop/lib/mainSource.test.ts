@@ -189,14 +189,54 @@ describe('main.js 배선', () => {
     expect(body).toContain('setInGame(false)');
     expect(body).toMatch(/shouldReloadAfterCrash\(\{ reason: details\.reason/);
     expect(body).toContain('loadEntry(win)');
-    // 첫 로드와 다시 읽기가 한 곳(loadEntry)만 씀
-    expect(count(SOURCE, 'loadURL(ENTRY_URL)')).toBe(1);
-    expect(functionBody(SOURCE, 'loadEntry')).toContain('loadURL(ENTRY_URL)');
+    // 첫 로드와 다시 읽기가 한 곳(loadEntry)만 씀. 스모크의 ?smoke 도 거기서만 붙음
+    expect(count(SOURCE, 'loadURL(')).toBe(1);
+    expect(functionBody(SOURCE, 'loadEntry')).toContain("loadURL(ENTRY_URL + (smokeArgs.enabled ? '?smoke' : ''))");
   });
 
   it('메인 프레임의 문서 간 탐색이 시작되면 판 진행 중 값을 비움', () => {
     expect(SOURCE).toMatch(
       /on\('did-start-navigation', \(details\) => \{\s*if \(details\.isMainFrame && !details\.isSameDocument\) setInGame\(false\);/,
     );
+  });
+});
+
+describe('main.js 스모크 연결', () => {
+  it('스모크 인자는 userData 보다 먼저 읽고, 틀리면 exit 1, 스모크는 런처가 준 프로필을 userData 로 씀', () => {
+    expect(count(SOURCE, 'parseSmokeArgs(process.argv)')).toBe(1);
+    expect(SOURCE.indexOf('parseSmokeArgs(process.argv)')).toBeLessThan(SOURCE.indexOf("app.setPath('userData'"));
+    expect(SOURCE).toMatch(/if \(smokeArgs\.error !== null\) \{\s*userDataReady = false;\s*logError\([^\n]*\);\s*app\.exit\(1\);/);
+    expect(SOURCE).toMatch(/const dir = smokeArgs\.enabled \? smokeArgs\.profile :/);
+  });
+
+  it('실행기는 prepareSmoke 안에서만 require 하고 prepareSmoke 는 스모크일 때만 부름', () => {
+    expect(count(SOURCE, "require('./smoke/run.cjs')")).toBe(1);
+    expect(functionBody(SOURCE, 'prepareSmoke')).toContain("require('./smoke/run.cjs')");
+    expect(count(SOURCE, 'prepareSmoke(') - count(SOURCE, 'function prepareSmoke(')).toBe(1);
+    expect(SOURCE).toContain('smokeArgs.enabled ? prepareSmoke(ipc, root, smokeArgs) : null');
+  });
+
+  it('스모크 IPC 두 채널은 registerIpc 가 돌려준 같은 발신자 검증 창구로 받음', () => {
+    expect(functionBody(SOURCE, 'registerIpc')).toContain('return ipc;');
+    const body = functionBody(SOURCE, 'prepareSmoke');
+    expect(body).toContain('ipc.on(CHANNELS.smokePreload,');
+    expect(body).toContain('ipc.on(CHANNELS.smokeCsp,');
+  });
+
+  it('스모크는 원격 요청을 기록하고 취소하며 허용 주소도 열지 않고 기록만 함', () => {
+    const body = functionBody(SOURCE, 'prepareSmoke');
+    expect(body).toMatch(/webRequest\.onBeforeRequest\(\(details, callback\) => \{\s*const local = isLocalRequest\(details\.url, root\);\s*callback\(\{ cancel: !local \}\);/);
+    expect(body).toMatch(/hooks\.open = \(href\) => \{\s*records\.navigation\.push\(\{ kind: 'open', url: href \}\);\s*\};/);
+  });
+
+  it('스모크는 오류 상자를 띄우지 않고 로그인 항목 판정에 실제 스모크 여부를 넘김', () => {
+    const boxes = [...SOURCE.matchAll(/^.*dialog\.showErrorBox\(.*$/gm)].map((m) => m[0]);
+    expect(boxes).toHaveLength(2);
+    for (const line of boxes) expect(line).toMatch(/^\s*if \(!smokeArgs\.enabled\) dialog\.showErrorBox\(/);
+    expect(SOURCE).toContain('canManageLoginItems({ isPackaged: app.isPackaged, smoke: smokeArgs.enabled, platform: process.platform })');
+  });
+
+  it('콘솔은 개발 실행이나 스모크일 때만 받음', () => {
+    expect(SOURCE).toContain("if (!app.isPackaged || smokeLog !== null) win.webContents.on('console-message', (details) => onConsoleMessage(details));");
   });
 });

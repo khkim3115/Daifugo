@@ -1,11 +1,13 @@
 'use strict';
 // 대부호 트레이 앱 main 프로세스. 트레이 빌드(개발 <저장소>/dist-tray, 패키지 resources/renderer)를 app://daifugo/tray.html 로 엶
 // - 판정은 lib/*.cjs 순수 모듈이 하고(시험도 거기서 함) 이 파일은 Electron 에 잇기만 함
-// - 최상위(ready 전) 순서: userData, 스킴 특권, enableSandbox, AUMID, 단일 인스턴스 잠금, whenReady (lib/mainSource.test.ts 가 봄)
+// - 최상위(ready 전) 순서: 스모크 인자, userData, 스킴 특권, enableSandbox, AUMID, 단일 인스턴스 잠금, whenReady (lib/mainSource.test.ts 가 봄)
 // - tray-build.json 이 없거나 틀리거나 tray.html 이 없으면 처리기, 창, 트레이를 만들지 않고 오류 상자 뒤 exit 1
 // - IPC 처리기는 createGuardedIpc 로만 등록함. 렌더러로 보내는 것은 sendToTray 하나뿐임
 // - 창은 liveWindow() 로만 만짐(없거나 파괴됐거나 종료 중이면 null). 보이기는 showWindow, 숨기기는 hideWindow 하나씩
 // - hooks 는 바깥(스모크 실행기)이 꽂는 연결점. 비어 있으면 기록하지 않고 허용 주소는 시스템 브라우저로 엶
+// - 스모크(--df-smoke, 런처 scripts/smoke.cjs 가 붙임)는 prepareSmoke 한 곳에서 준비하고 smoke/run.cjs 는 그때만 require 함.
+//   임시 프로필, ?smoke 진입, 기록 전용 열기, 원격 요청 기록과 취소, 콘솔 수집. 오류 상자는 띄우지 않음(stderr 와 exit 1)
 // - 시각은 모두 performance.now() 로 잼
 
 const { app, BrowserWindow, Menu, Tray, dialog, ipcMain, nativeImage, net, protocol, screen, session, shell } = require('electron');
@@ -30,6 +32,8 @@ const { createNavigationGuards } = require('./lib/navigation.cjs');
 const { denyDownload, isPermissionAllowed, selectNoCertificate } = require('./lib/permissions.cjs');
 const { DEFAULT_SIZE, MIN_SIZE, MOVE_TOLERANCE, isUserMove, placeWindow } = require('./lib/position.cjs');
 const { DEFAULT_SETTINGS, SETTINGS_FILE, createSaver, readSettings, writeSettings } = require('./lib/settings.cjs');
+const { parseSmokeArgs } = require('./lib/smokeArgs.cjs');
+const { isLocalRequest } = require('./lib/smokeResult.cjs');
 const { parseTrayBuild } = require('./lib/trayBuildInfo.cjs');
 const { buildTrayMenuTemplate } = require('./lib/trayMenu.cjs');
 const { BLUR_GRACE_MS, deferredBlurAction, shouldReloadAfterCrash, shouldHideOnBlur, trayClickAction } = require('./lib/windowPolicy.cjs');
@@ -41,8 +45,18 @@ const { trayWindowPreferences } = require('./lib/windowPrefs.cjs');
 /** @typedef {'blur' | 'request' | 'close' | 'toggle'} HideReason */
 /**
  * 결정 기록 한 건. 탐색 가드의 { kind: 'navigate' | 'window-open', url, opened },
- * 권한의 { kind: 'permission-request' | 'permission-check', permission, url, allowed }, 로그인 항목의 { kind: 'login-item', on, managed }
+ * 권한의 { kind: 'permission-request' | 'permission-check', permission, url, allowed }, 로그인 항목의 { kind: 'login-item', on, managed }.
+ * 스모크는 여기에 열기 { kind: 'open', url }, 원격 요청 { kind: 'request', url, method, resourceType, fromPage } 를 더함
  * @typedef {Record<string, unknown> & { kind: string }} MainRecord
+ */
+/**
+ * 스모크 기록과 보고. smoke/run.cjs 의 ctx 가 같은 배열을 봄
+ * @typedef {{
+ *   records: { navigation: MainRecord[], permissions: MainRecord[], network: MainRecord[], loginItem: MainRecord[] },
+ *   preloadReports: unknown[],
+ *   cspReports: unknown[],
+ *   consoleMessages: Array<{ level: string, message: string, sourceId: string, lineNumber: number }>
+ * }} SmokeLog
  */
 
 /** 개발 실행의 userData 폴더 이름(%APPDATA% 아래). 설치본과 저장소, 단일 인스턴스 잠금을 나눔 */
@@ -56,6 +70,11 @@ const STATUS_TEXT = Object.freeze({ 404: 'Not Found', 405: 'Method Not Allowed' 
  * @type {{ record: ((entry: MainRecord) => void) | null, open: ((href: string) => void) | null }}
  */
 const hooks = { record: null, open: null };
+
+/** 스모크 인자. 런처가 붙인 --df-smoke 등이 없으면 { enabled: false, error: null } */
+const smokeArgs = parseSmokeArgs(process.argv);
+/** @type {SmokeLog | null} 스모크 실행일 때만 있음(prepareSmoke 가 만듦) */
+let smokeLog = null;
 
 /** @type {import('electron').BrowserWindow | null} 트레이 창. 닫기는 숨김이라 끝날 때까지 삶 */
 let trayWindow = null;
@@ -97,10 +116,15 @@ let placedSize = null;
 let placing = false;
 
 // 최상위(ready 전, 동기). 순서가 의미를 가짐
-// 1. userData: 잠금과 저장소가 이 폴더에 걸리므로 맨 먼저 정함. 패키지는 기본값, 개발 실행은 Daifugo-dev
+// 0. 스모크 인자(smokeArgs, 위에서 읽음)가 틀리면 아무것도 만들지 않고 끝냄
+// 1. userData: 잠금과 저장소가 이 폴더에 걸리므로 맨 먼저 정함. 스모크는 런처가 준 임시 프로필, 개발 실행은 Daifugo-dev, 패키지는 기본값
 let userDataReady = true;
-if (!app.isPackaged) {
-  const dir = path.join(app.getPath('appData'), DEV_USER_DATA);
+if (smokeArgs.error !== null) {
+  userDataReady = false;
+  logError(`smoke: ${smokeArgs.error}`);
+  app.exit(1);
+} else if (smokeArgs.enabled || !app.isPackaged) {
+  const dir = smokeArgs.enabled ? smokeArgs.profile : path.join(app.getPath('appData'), DEV_USER_DATA);
   try {
     fs.mkdirSync(dir, { recursive: true });
     app.setPath('userData', dir);
@@ -134,8 +158,8 @@ if (userDataReady) {
 }
 
 /**
- * ready 뒤 시작. 렌더러 검증과 색인, app:// 처리기, 세션 처리기, 인증서, 탐색 가드, IPC, 설정, 트레이, 창, 자동 실행 첫 실행 처리 순서.
- * 모두 동기라 처리기가 첫 요청, 첫 탐색, 첫 IPC 보다 먼저 섬. 던지면 failReady 가 받음
+ * ready 뒤 시작. 렌더러 검증과 색인, app:// 처리기, 세션 처리기, 인증서, 탐색 가드, IPC, (스모크 준비), 설정, 트레이, 창,
+ * 자동 실행 첫 실행 처리, (스모크 시작) 순서. 모두 동기라 처리기가 첫 요청, 첫 탐색, 첫 IPC 보다 먼저 섬. 던지면 failReady 가 받음
  */
 function onReady() {
   Menu.setApplicationMenu(null);
@@ -152,7 +176,8 @@ function onReady() {
   guardSession();
   app.on('select-client-certificate', selectNoCertificate);
   app.on('web-contents-created', (_event, contents) => guardWebContents(contents));
-  registerIpc();
+  const ipc = registerIpc();
+  const smokeRun = smokeArgs.enabled ? prepareSmoke(ipc, root, smokeArgs) : null;
   loadSettings();
   const loginItem = process.platform === 'darwin' ? app.getLoginItemSettings() : {};
   startHidden = launchedHidden({ platform: process.platform, argv: process.argv, loginItem });
@@ -163,6 +188,7 @@ function onReady() {
   screen.on('display-added', () => placeIfShown());
   screen.on('display-removed', () => placeIfShown());
   screen.on('display-metrics-changed', () => placeIfShown());
+  if (smokeRun !== null) smokeRun.start();
 }
 
 /**
@@ -196,7 +222,8 @@ function loadRenderer(root) {
  */
 function failClosed(reason) {
   logError(reason);
-  dialog.showErrorBox('트레이 화면 파일을 읽지 못해 종료함', 'npm run build:tray 를 먼저 실행함');
+  // 스모크는 사람이 없어 모달 상자가 실행을 멈추므로 띄우지 않음(런처가 exit 1 과 stderr 로 앎)
+  if (!smokeArgs.enabled) dialog.showErrorBox('트레이 화면 파일을 읽지 못해 종료함', 'npm run build:tray 를 먼저 실행함');
   app.exit(1);
 }
 
@@ -207,7 +234,7 @@ function failClosed(reason) {
 function failReady(err) {
   const stack = err instanceof Error && typeof err.stack === 'string' ? `\n${err.stack}` : '';
   logError(`ready: ${errorText(err)}${stack}`);
-  dialog.showErrorBox('대부호를 시작하지 못해 종료함', errorText(err));
+  if (!smokeArgs.enabled) dialog.showErrorBox('대부호를 시작하지 못해 종료함', errorText(err));
   app.exit(1);
 }
 
@@ -322,7 +349,11 @@ function recordEntry(entry) {
 
 // IPC
 
-/** IPC 처리기. 발신자는 메시지마다 트레이 창의 메인 프레임인지 봄. 받은 값은 여기서 검증하고 틀리면 무시함 */
+/**
+ * IPC 처리기. 발신자는 메시지마다 트레이 창의 메인 프레임인지 봄. 받은 값은 여기서 검증하고 틀리면 무시함.
+ * 등록 창구를 돌려줌(스모크 채널도 같은 발신자 검증으로 등록하게)
+ * @returns {ReturnType<typeof createGuardedIpc>}
+ */
 function registerIpc() {
   const ipc = createGuardedIpc(ipcMain, () => {
     const win = liveWindow();
@@ -332,6 +363,7 @@ function registerIpc() {
   ipc.on(CHANNELS.setInGame, (_event, on) => setInGame(on));
   ipc.on(CHANNELS.setPinned, (_event, on) => setPinned(on));
   ipc.on(CHANNELS.hide, () => hideWindow('request'));
+  return ipc;
 }
 
 /** df-app-info 응답(src/tray/desktop.ts 의 AppInfo) */
@@ -343,6 +375,62 @@ function appInfo() {
     platform: process.platform,
     pinned: settings.pinned,
   };
+}
+
+// 스모크
+
+/**
+ * 스모크 준비(ready 뒤, 설정, 트레이, 창보다 먼저). 결정 기록을 모으고, 허용 주소는 열지 않고 기록만 하고,
+ * app:, devtools:, data:, 렌더러 루트 안 file: 밖 요청은 모두 기록하고 취소함. 스모크 두 채널도 같은 발신자 검증으로 받음.
+ * 실행기(smoke/run.cjs)는 여기서만 require 하고, 실행기는 만들 때 로그인 항목 쓰기를 기록 전용 대체 함수로 바꿈(자동 실행 처리보다 먼저)
+ * @param {ReturnType<typeof createGuardedIpc>} ipc
+ * @param {string} root 렌더러 루트
+ * @param {{ outDir: string, nonce: string }} args
+ * @returns {{ start(): void }}
+ */
+function prepareSmoke(ipc, root, args) {
+  /** @type {SmokeLog} */
+  const log = {
+    records: { navigation: [], permissions: [], network: [], loginItem: [] },
+    preloadReports: [],
+    cspReports: [],
+    consoleMessages: [],
+  };
+  smokeLog = log;
+  const { records } = log;
+  hooks.record = (entry) => {
+    if (entry.kind.startsWith('permission-')) records.permissions.push(entry);
+    else if (entry.kind === 'login-item') records.loginItem.push(entry);
+    else records.navigation.push(entry);
+  };
+  hooks.open = (href) => {
+    records.navigation.push({ kind: 'open', url: href });
+  };
+  session.defaultSession.webRequest.onBeforeRequest((details, callback) => {
+    const local = isLocalRequest(details.url, root);
+    callback({ cancel: !local });
+    if (!local) {
+      const fromPage = details.webContentsId !== undefined;
+      records.network.push({ kind: 'request', url: details.url, method: details.method, resourceType: details.resourceType, fromPage });
+    }
+  });
+  ipc.on(CHANNELS.smokePreload, (_event, report) => log.preloadReports.push(report));
+  ipc.on(CHANNELS.smokeCsp, (_event, report) => log.cspReports.push(report));
+  const { createSmokeRun } = require('./smoke/run.cjs');
+  return createSmokeRun({
+    args: { outDir: args.outDir, nonce: args.nonce },
+    app,
+    session: session.defaultSession,
+    net,
+    getWindow: () => liveWindow(),
+    getMenuTemplate: () => buildMenuTemplate(),
+    trayBuild,
+    ...log,
+    showWindow: (reason) => showWindow(reason),
+    hideWindow: (reason) => hideWindow(reason),
+    trayClick: () => onTrayClick(),
+    getInGame: () => getInGame(),
+  });
 }
 
 /**
@@ -398,9 +486,9 @@ function flushSettings() {
 
 // 자동 실행
 
-/** 로그인 항목을 관리하는 실행인가(패키지이고 win32, darwin). 개발 실행은 이 PC 의 로그인 항목을 바꾸지 않음 */
+/** 로그인 항목을 관리하는 실행인가(패키지이고 스모크가 아니고 win32, darwin). 개발 실행과 스모크는 이 PC 의 로그인 항목을 바꾸지 않음 */
 function managesLoginItems() {
-  return canManageLoginItems({ isPackaged: app.isPackaged, smoke: false, platform: process.platform });
+  return canManageLoginItems({ isPackaged: app.isPackaged, smoke: smokeArgs.enabled, platform: process.platform });
 }
 
 /**
@@ -557,18 +645,19 @@ function createWindow() {
   win.webContents.on('did-start-navigation', (details) => {
     if (details.isMainFrame && !details.isSameDocument) setInGame(false);
   });
-  // 개발 실행만 렌더러 콘솔 중계와 DevTools(분리 창)
-  if (!app.isPackaged) win.webContents.on('console-message', (details) => relayConsole(details));
+  // 렌더러 콘솔. 개발 실행은 stderr 로 중계하고 스모크는 모음(securityWarnings, consoleErrors 검사)
+  if (!app.isPackaged || smokeLog !== null) win.webContents.on('console-message', (details) => onConsoleMessage(details));
+  // 개발 실행만 DevTools(분리 창)
   if (!app.isPackaged && process.env.DF_DEVTOOLS === '1') win.webContents.openDevTools({ mode: 'detach' });
   loadEntry(win);
 }
 
 /**
- * 트레이 화면 읽기. 첫 로드와 렌더러 복구가 같이 씀
+ * 트레이 화면 읽기. 첫 로드와 렌더러 복구가 같이 씀. 스모크는 ?smoke 로 열어 preload 보고와 페이지 AI 확인 훅을 켬
  * @param {import('electron').BrowserWindow} win
  */
 function loadEntry(win) {
-  win.loadURL(ENTRY_URL).catch((err) => logError(`loadURL: ${errorText(err)}`));
+  win.loadURL(ENTRY_URL + (smokeArgs.enabled ? '?smoke' : '')).catch((err) => logError(`loadURL: ${errorText(err)}`));
 }
 
 /**
@@ -760,6 +849,18 @@ function isUserResize(current, baseline) {
 }
 
 // 출력
+
+/**
+ * 렌더러 콘솔 한 줄. 스모크는 모으고 개발 실행은 중계함
+ * @param {{ level?: unknown, message?: unknown, sourceId?: unknown, lineNumber?: unknown }} details
+ */
+function onConsoleMessage(details) {
+  if (smokeLog !== null) {
+    const { level, message, sourceId, lineNumber } = details;
+    smokeLog.consoleMessages.push({ level: String(level), message: String(message), sourceId: String(sourceId), lineNumber: Number(lineNumber) });
+  }
+  if (!app.isPackaged) relayConsole(details);
+}
 
 /**
  * 개발 실행의 렌더러 콘솔 중계. 제어 문자를 공백으로 바꿔 한 줄로 씀(가짜 [df] 줄이 생기지 않게)
