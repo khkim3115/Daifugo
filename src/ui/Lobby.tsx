@@ -1,6 +1,7 @@
-// 대기실: 초대코드, 참가자, 방 규칙(방장만 바꿈), 시작
+// 대기실: 초대코드, 참가자, AI 자리(방장만 넣고 뺌), 방 규칙(방장만 바꿈), 시작
 import { useEffect, useState } from 'react';
 import { MAX_PLAYERS, MIN_PLAYERS } from '../core/rules';
+import { DIFFICULTY_LABELS, type Difficulty } from '../engine/ai';
 import { configFromRoom } from '../store/mpModel';
 import { type RoomRules, useMultiplayerStore } from '../store/multiplayerStore';
 import { ChatPanel } from './ChatPanel';
@@ -14,7 +15,8 @@ export function Lobby() {
   const sending = useMultiplayerStore((s) => s.sending);
   const error = useMultiplayerStore((s) => s.error);
   const live = useMultiplayerStore((s) => s.live);
-  const { updateRules, startGame, leave } = useMultiplayerStore.getState();
+  const { updateRules, startGame, leave, addBot, removeBot } = useMultiplayerStore.getState();
+  const [botLevel, setBotLevel] = useState<Difficulty>('normal');
   const isHost = room.host_id === myUserId;
   const seated = players.filter((p) => p.seat !== null && !p.left_at);
   const [copied, setCopied] = useState(false);
@@ -73,11 +75,31 @@ export function Lobby() {
           {seated.map((p) => (
             <li key={p.id} className={p.user_id === myUserId ? 'me' : ''}>
               {p.nickname}
+              {p.bot_level && <span className="tag bot">AI {DIFFICULTY_LABELS[p.bot_level]}</span>}
               {p.is_host && <span className="tag">방장</span>}
               {p.user_id === myUserId && <span className="tag">나</span>}
+              {isHost && p.bot_level && p.seat !== null && (
+                <button type="button" className="ghost small" disabled={sending} onClick={() => void removeBot(p.seat as number)}>
+                  빼기
+                </button>
+              )}
             </li>
           ))}
         </ol>
+        {isHost && seated.length < MAX_PLAYERS && (
+          <div className="bot-add">
+            <select value={botLevel} disabled={sending} aria-label="AI 난이도" onChange={(e) => setBotLevel(e.target.value as Difficulty)}>
+              {(['easy', 'normal', 'hard'] as const).map((d) => (
+                <option key={d} value={d}>
+                  {DIFFICULTY_LABELS[d]}
+                </option>
+              ))}
+            </select>
+            <button type="button" disabled={sending} onClick={() => void addBot(botLevel)}>
+              AI 추가
+            </button>
+          </div>
+        )}
         {seated.length < MIN_PLAYERS && <p className="note">{MIN_PLAYERS}명 이상 모이면 시작할 수 있습니다.</p>}
       </section>
 

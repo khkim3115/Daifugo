@@ -8,9 +8,19 @@ import { create } from 'zustand';
 import type { PlayKind } from '../core/play';
 import type { RoomMode, RuleOptions } from '../core/rules';
 import { describeEvent } from '../core/view';
+import type { Difficulty } from '../engine/ai';
 import { CHAT_COLUMNS, CHAT_KEEP, type ChatMessage, mergeMessages, toChatMessage } from '../lib/chat';
 import { loadSupabase } from '../lib/loadSupabase';
-import { type ExchangeRow, type PlayerRow, ROOM_COLUMNS, type RoomRow, errorText, isNewerRoom, lobbyChatWiped } from './mpModel';
+import {
+  type ExchangeRow,
+  type PlayerRow,
+  ROOM_COLUMNS,
+  type RoomRow,
+  botCallDelay,
+  errorText,
+  isNewerRoom,
+  lobbyChatWiped,
+} from './mpModel';
 
 const POLL_MS = 4000;
 const NICK_KEY = 'df_nickname';
@@ -52,6 +62,8 @@ interface MpState {
   joinRoom(code: string, nickname: string): Promise<boolean>;
   updateRules(rules: RoomRules): Promise<void>;
   startGame(): Promise<void>;
+  addBot(level: Difficulty): Promise<void>;
+  removeBot(seat: number): Promise<void>;
   play(cards: number[], kind: PlayKind, low: number | null): Promise<boolean>;
   pass(): Promise<boolean>;
   exchange(cards: number[]): Promise<boolean>;
@@ -91,6 +103,9 @@ let onVisible: (() => void) | null = null;
 let privateLoading = false;
 let privateDirty = false;
 let lastTimeoutFor: string | null = null;
+/** 봇 호출: 처음 본 version 과 그때 시각, 이미 부른 version */
+let botSeen = { key: '', at: 0, jitter: 0 };
+let botCalledFor: string | null = null;
 let shown = { seq: -1, count: 0 };
 let toastId = 0;
 let chatLoadedFor: string | null = null;
@@ -167,6 +182,8 @@ export const useMultiplayerStore = create<MpState>((set, get) => {
 
   function unsubscribe() {
     chatLoadedFor = null;
+    botSeen = { key: '', at: 0, jitter: 0 };
+    botCalledFor = null;
     currentRoomId = null;
     if (pollTimer) clearInterval(pollTimer);
     pollTimer = null;
@@ -244,12 +261,35 @@ export const useMultiplayerStore = create<MpState>((set, get) => {
     }
   }
 
+  /**
+   * 봇이 할 일이 있으면 df-ai(Edge Function)를 부름. 방장이 먼저, 다른 회원은 늦게(방장 탭이 쉬거나 끊겼을 때).
+   * 한 브라우저는 version 마다 한 번. 여럿이 불러도 서버(df_bot_act)가 version 으로 한 번만 반영함. 모두 실패하면 마감 처리가 이어 감
+   */
+  function driveBot(room: RoomRow) {
+    const key = `${room.id}:${room.version}`;
+    if (botSeen.key !== key) botSeen = { key, at: Date.now(), jitter: Math.floor(Math.random() * 600) };
+    if (botCalledFor === key) return;
+    const delay = botCallDelay(room, get().players, get().myUserId);
+    if (delay === null || Date.now() - botSeen.at < delay + botSeen.jitter) return;
+    botCalledFor = key;
+    void (async () => {
+      try {
+        const { supabase } = await loadSupabase();
+        await supabase.functions.invoke('df-ai', { body: { room_id: room.id } });
+      } catch {
+        // 다른 회원의 호출이나 마감 처리가 이어 감
+      }
+    })();
+  }
+
   /** 마감이 지나면 df_timeout 을 부름(아무 회원이나. 서버가 한 번만 처리함). 여럿이 동시에 부르지 않게 조금씩 늦춤 */
   function startTicker(roomId: string) {
     const jitter = 300 + Math.floor(Math.random() * 900);
     tickTimer = setInterval(() => {
       const { room, offsetMs } = get();
-      if (!room || room.id !== roomId || !room.deadline) return;
+      if (!room || room.id !== roomId) return;
+      driveBot(room);
+      if (!room.deadline) return;
       if (!['exchange', 'playing', 'round_end'].includes(room.status)) return;
       if (Date.now() + offsetMs < Date.parse(room.deadline) + jitter) return;
       const key = `${room.deadline}:${room.version}`;
@@ -420,6 +460,12 @@ export const useMultiplayerStore = create<MpState>((set, get) => {
     },
     startGame: async () => {
       await act('df_start_game', {});
+    },
+    addBot: async (level) => {
+      await act('df_add_bot', { p_level: level });
+    },
+    removeBot: async (seat) => {
+      await act('df_remove_bot', { p_seat: seat });
     },
     play: (cards, kind, low) => act('df_play', { p_cards: cards, p_kind: kind, p_low: low }),
     pass: () => act('df_pass', {}),

@@ -19,6 +19,8 @@ export interface SeatView {
   isTurn: boolean;
   isMe: boolean;
   left: boolean;
+  /** 온라인 AI 자리 */
+  isBot?: boolean;
   score: number;
   history: number[];
 }
@@ -259,6 +261,7 @@ function SeatBox({ s, n, timer }: { s: SeatView; n: number; timer: number | null
     <div className={cls}>
       <div className="seat-name">
         {s.name}
+        {s.isBot && <span className="tag bot">AI</span>}
         {s.left && <span className="tag">나감</span>}
       </div>
       <div className="seat-meta">
@@ -347,7 +350,10 @@ function ResultPanel({ view, timer, onNext, onLeave }: { view: TableView; timer:
           {order.map((s, i) => (
             <tr key={s.seat} className={s.isMe ? 'me' : ''}>
               <td>{final ? `${i + 1}위` : `${s.place}등`}</td>
-              <td>{s.name}</td>
+              <td>
+                {s.name}
+                {s.isBot && <span className="tag bot">AI</span>}
+              </td>
               {!final && <td>{s.place ? titleOf(s.place, n) : ''}</td>}
               <td>{s.history.join(', ')}</td>
               <td>{s.score}점</td>

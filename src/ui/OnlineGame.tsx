@@ -40,6 +40,7 @@ export function OnlineGame() {
         isTurn: room.status === 'playing' && room.turn === seat,
         isMe: p.user_id === myUserId,
         left: Boolean(p.left_at),
+        isBot: p.bot_level !== null,
         score: p.score,
         history: p.history,
       };

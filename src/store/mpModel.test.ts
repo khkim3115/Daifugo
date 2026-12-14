@@ -1,7 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { canBeat, legalPlays } from '../core/play';
 import { cards } from '../core/testkit';
-import { type RoomRow, configFromRoom, errorText, fieldFromRoom, isNewerRoom, lobbyChatWiped, secondsLeft } from './mpModel';
+import {
+  BOT_DELAY_BACKUP_MS,
+  BOT_DELAY_HOST_MS,
+  type PlayerRow,
+  type RoomRow,
+  botCallDelay,
+  configFromRoom,
+  errorText,
+  fieldFromRoom,
+  isNewerRoom,
+  lobbyChatWiped,
+  secondsLeft,
+} from './mpModel';
 
 const base: RoomRow = {
   id: 'r1',
@@ -89,5 +101,53 @@ describe('방 행 → 규칙 엔진', () => {
     expect(secondsLeft('2026-12-14T00:01:00.400Z', 0, now, 60)).toBe(60);
     expect(secondsLeft('2026-12-14T00:00:10Z', 0, now, 60)).toBe(10);
     expect(secondsLeft('2026-12-14T00:01:00.400Z', 0, now)).toBe(60.4);
+  });
+});
+
+describe('봇 차례 df-ai 호출 시점', () => {
+  const player = (seat: number, bot: PlayerRow['bot_level']): PlayerRow => ({
+    id: `p${seat}`,
+    room_id: 'r1',
+    user_id: `u${seat}`,
+    seat,
+    nickname: bot ? `AI ${seat}` : `사람${seat}`,
+    is_host: seat === 0,
+    left_at: null,
+    score: 0,
+    history: [],
+    bot_level: bot,
+  });
+  // 자리 0 방장(u0), 1 봇, 2 사람
+  const players = [player(0, null), player(1, 'normal'), player(2, null)];
+
+  it('차례가 봇이면 방장은 먼저, 다른 회원은 늦게 부름', () => {
+    const r = { ...base, turn: 1 };
+    expect(botCallDelay(r, players, 'u0')).toBe(BOT_DELAY_HOST_MS);
+    expect(botCallDelay(r, players, 'u2')).toBe(BOT_DELAY_BACKUP_MS);
+    expect(BOT_DELAY_HOST_MS).toBeLessThan(BOT_DELAY_BACKUP_MS);
+  });
+
+  it('차례가 사람이면 부르지 않음', () => {
+    expect(botCallDelay({ ...base, turn: 0 }, players, 'u0')).toBe(null);
+    expect(botCallDelay({ ...base, turn: 2 }, players, 'u0')).toBe(null);
+  });
+
+  it('교환에서 지난 판 부자 자리에 봇이 있으면 부름(돌려줬는지는 서버가 판단)', () => {
+    // 3명: 1등(부자)과 3등이 주고받음. 1등이 자리 1(봇)
+    const ex = { ...base, status: 'exchange' as const, turn: null, prev_places: [2, 1, 3] };
+    expect(botCallDelay(ex, players, 'u0')).toBe(BOT_DELAY_HOST_MS);
+    // 1등이 사람이면 봇은 돌려줄 일이 없음
+    expect(botCallDelay({ ...ex, prev_places: [1, 3, 2] }, players, 'u0')).toBe(null);
+  });
+
+  it('대기실, 판 결과, 끝난 방은 부르지 않음', () => {
+    for (const status of ['lobby', 'round_end', 'finished', 'abandoned'] as const) {
+      expect(botCallDelay({ ...base, status, turn: 1 }, players, 'u0')).toBe(null);
+    }
+  });
+
+  it('봇 RPC 오류 문구', () => {
+    expect(errorText('bad level')).toBe('난이도 값이 올바르지 않습니다.');
+    expect(errorText('not a bot')).toBe('AI 자리가 아닙니다.');
   });
 });

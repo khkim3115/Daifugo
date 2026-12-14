@@ -1,6 +1,8 @@
 // 온라인 방 행을 규칙 엔진 모양으로 바꾸는 순수 함수(스토어와 화면이 같이 씀)
 import { type Field, type Play, type PlayKind } from '../core/play';
+import { exchangePairs } from '../core/round';
 import { type RoomMode, type RuleConfig, makeConfig } from '../core/rules';
+import type { Difficulty } from '../engine/ai';
 
 export type RoomStatus = 'lobby' | 'exchange' | 'playing' | 'round_end' | 'finished' | 'abandoned';
 
@@ -49,6 +51,8 @@ export interface PlayerRow {
   left_at: string | null;
   score: number;
   history: number[];
+  /** 봇 난이도. null 이면 사람 */
+  bot_level: Difficulty | null;
 }
 
 export interface ExchangeRow {
@@ -121,6 +125,8 @@ export function errorText(raw: string): string {
     ['bad exchange', '돌려줄 카드 장수가 맞지 않습니다.'],
     ['bad phase', '지금은 할 수 없는 행동입니다.'],
     ['not a member', '이 방의 회원이 아닙니다.'],
+    ['bad level', '난이도 값이 올바르지 않습니다.'],
+    ['not a bot', 'AI 자리가 아닙니다.'],
     ['not authenticated', '서버에 연결하지 못했습니다.'],
     ['Anonymous sign-ins are disabled', '서버의 익명 로그인이 꺼져 있습니다.'],
     ['client load failed', '온라인 모듈을 불러오지 못했습니다. 새로고침해 주세요.'],
@@ -135,4 +141,22 @@ export function secondsLeft(deadline: string | null, offsetMs: number, now = Dat
   if (!deadline) return null;
   const left = Math.max(0, (Date.parse(deadline) - (now + offsetMs)) / 1000);
   return cap === undefined ? left : Math.min(cap, left);
+}
+
+/** 방장 브라우저가 봇 차례를 보고 df-ai 를 부르기까지(ms) */
+export const BOT_DELAY_HOST_MS = 900;
+/** 다른 회원이 대신 부르기까지(ms). 방장 탭이 백그라운드거나 끊겼을 때 */
+export const BOT_DELAY_BACKUP_MS = 3400;
+
+/**
+ * 이 version 에서 df-ai 를 부를지와 언제 부를지(ms). 봇이 할 일이 없으면 null.
+ * 교환은 남의 교환 기록이 RLS 로 안 보이므로 지난 판 부자 자리에 봇이 있으면 부르고, 할 일이 있는지는 서버가 판단함
+ */
+export function botCallDelay(room: RoomRow, players: readonly PlayerRow[], myUserId: string | null): number | null {
+  const isBot = (seat: number | null) => seat !== null && players.some((p) => p.seat === seat && p.bot_level !== null);
+  let pending = false;
+  if (room.status === 'playing') pending = isBot(room.turn);
+  else if (room.status === 'exchange' && room.prev_places) pending = exchangePairs(room.prev_places).some((e) => isBot(e.rich));
+  if (!pending) return null;
+  return room.host_id === myUserId ? BOT_DELAY_HOST_MS : BOT_DELAY_BACKUP_MS;
 }
