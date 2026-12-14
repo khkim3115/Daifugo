@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { DEFAULT_ROUNDS, DEFAULT_TURN_SECONDS } from '../core/rules';
 import { isSupabaseConfigured } from '../lib/env';
 import { type RoomRules, storedNickname, storedRoomCode, useMultiplayerStore } from '../store/multiplayerStore';
+import { InstallButton } from './InstallButton';
 import { RulesForm } from './RulesForm';
 
 const DEFAULT_RULES: RoomRules = { mode: 'easy', options: {}, rounds: DEFAULT_ROUNDS, turnSeconds: DEFAULT_TURN_SECONDS };
@@ -24,6 +25,7 @@ export function Home({ onSolo }: { onSolo?: () => void }) {
       <header className="home-head">
         <h1>대부호</h1>
         <p className="lead">트럼프 54장으로 3~6명이 각자 화면에서 하는 계급 카드놀이. 손패를 가장 먼저 다 내면 이김.</p>
+        <InstallButton />
       </header>
 
       <section className="panel">

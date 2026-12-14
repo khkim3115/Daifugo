@@ -5,6 +5,7 @@ import { useSoloStore } from '../store/soloStore';
 import { Home } from './Home';
 import { Lobby } from './Lobby';
 import { OnlineGame } from './OnlineGame';
+import { PwaStatus } from './PwaStatus';
 import { SoloGame } from './SoloGame';
 import { SoloSetup } from './SoloSetup';
 import { Toasts } from './Toasts';
@@ -22,6 +23,7 @@ export function App() {
     <>
       {screen}
       <Toasts />
+      <PwaStatus onHome={!soloActive && status === undefined} />
     </>
   );
 }
