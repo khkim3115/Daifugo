@@ -25,9 +25,11 @@ function createNavigationGuards({ open, record }) {
     if (typeof record === 'function') settle(record, entry);
   };
 
-  // will-navigate (event, url)
+  // will-navigate. url 은 위치 인자(deprecated)가 있으면 그것, 없으면 details 이벤트의 event.url
   function willNavigate(event, url) {
-    const target = typeof url === 'string' ? url : '';
+    let target = '';
+    if (typeof url === 'string') target = url;
+    else if (event && typeof event.url === 'string') target = event.url;
     if (isAppUrl(target)) {
       note({ kind: 'navigate', url: target, opened: false });
       return;

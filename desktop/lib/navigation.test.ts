@@ -37,6 +37,20 @@ describe('willNavigate', () => {
     expect(open).toHaveBeenCalledWith('https://khkim3115.github.io/');
     expect(record).toHaveBeenCalledWith({ kind: 'navigate', url: 'https://khkim3115.github.io/', opened: true });
   });
+  it('위치 인자 없이 event.url 만 와도 앱 URL 은 막지 않음', () => {
+    const { open, guards } = setup();
+    const preventDefault = vi.fn();
+    guards.willNavigate({ url: 'app://daifugo/tray.html', preventDefault });
+    expect(preventDefault).not.toHaveBeenCalled();
+    expect(open).not.toHaveBeenCalled();
+  });
+  it('위치 인자 없이 event.url 만 와도 허용 주소는 막고 한 번 엶', () => {
+    const { open, guards } = setup();
+    const preventDefault = vi.fn();
+    guards.willNavigate({ url: 'https://khkim3115.github.io/', preventDefault });
+    expect(preventDefault).toHaveBeenCalledTimes(1);
+    expect(open).toHaveBeenCalledTimes(1);
+  });
   it('record 없이도 동작', () => {
     const open = vi.fn();
     const g = createNavigationGuards({ open });
