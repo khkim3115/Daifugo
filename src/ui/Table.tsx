@@ -1,5 +1,5 @@
 // 게임 판 화면(표현만). 온라인과 혼자 하기가 같은 모양의 값(TableView)을 넘김
-import { useEffect, useMemo, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { sortedHand } from '../core/cards';
 import { type Field, type Play, type PlayKind, legalPlays } from '../core/play';
 import type { RuleConfig } from '../core/rules';
@@ -58,9 +58,11 @@ interface Props {
   onLeave: () => void;
   onNext?: () => void;
   leaveLabel?: string;
+  /** 온라인이면 채팅 패널 */
+  extra?: ReactNode;
 }
 
-export function Table({ view, onPlay, onPass, onExchange, onLeave, onNext, leaveLabel = '나가기' }: Props) {
+export function Table({ view, onPlay, onPass, onExchange, onLeave, onNext, leaveLabel = '나가기', extra }: Props) {
   const { config, field, hand, seats, mySeat } = view;
   const [selected, setSelected] = useState<number[]>([]);
   const sorted = useMemo(() => sortedHand(hand), [hand]);
@@ -208,6 +210,7 @@ export function Table({ view, onPlay, onPass, onExchange, onLeave, onNext, leave
           ))}
         </section>
       )}
+      {extra}
     </main>
   );
 }

@@ -3,6 +3,7 @@ import { titleOf } from '../core/session';
 import { describeEvent } from '../core/view';
 import { configFromRoom, fieldFromRoom, secondsLeft } from '../store/mpModel';
 import { namesBySeat, useMultiplayerStore } from '../store/multiplayerStore';
+import { ChatPanel } from './ChatPanel';
 import { type ExchangeView, type SeatView, Table, type TableView } from './Table';
 import { useNow } from './useNow';
 
@@ -76,6 +77,7 @@ export function OnlineGame() {
       onPass={() => void pass()}
       onExchange={(cards) => void exchange(cards)}
       onLeave={() => void leave()}
+      extra={<ChatPanel />}
     />
   );
 }

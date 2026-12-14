@@ -8,6 +8,7 @@ import { create } from 'zustand';
 import type { PlayKind } from '../core/play';
 import type { RoomMode, RuleOptions } from '../core/rules';
 import { describeEvent } from '../core/view';
+import { CHAT_COLUMNS, CHAT_KEEP, type ChatMessage, mergeMessages, toChatMessage } from '../lib/chat';
 import { loadSupabase } from '../lib/loadSupabase';
 import { type ExchangeRow, type PlayerRow, ROOM_COLUMNS, type RoomRow, errorText, isNewerRoom } from './mpModel';
 
@@ -40,7 +41,13 @@ interface MpState {
   /** 서버 시계 - 기기 시계(ms) */
   offsetMs: number;
   toasts: Toast[];
+  messages: ChatMessage[];
+  /** 받은 메시지 수와 읽은 수(안 읽음 표시) */
+  chatCount: number;
+  chatSeen: number;
 
+  sendChat(body: string): Promise<boolean>;
+  markChatSeen(): void;
   createRoom(nickname: string, rules: RoomRules): Promise<boolean>;
   joinRoom(code: string, nickname: string): Promise<boolean>;
   updateRules(rules: RoomRules): Promise<void>;
@@ -86,6 +93,8 @@ let privateDirty = false;
 let lastTimeoutFor: string | null = null;
 let shown = { seq: -1, count: 0 };
 let toastId = 0;
+let chatLoadedFor: string | null = null;
+const NO_CHAT = { messages: [] as ChatMessage[], chatCount: 0, chatSeen: 0 };
 
 export const useMultiplayerStore = create<MpState>((set, get) => {
   function noteServerTime(iso: string | undefined | null) {
@@ -122,7 +131,35 @@ export const useMultiplayerStore = create<MpState>((set, get) => {
     }
   }
 
+  function addChat(incoming: ChatMessage[], countAsNew: boolean) {
+    set((s) => {
+      const { messages, added } = mergeMessages(s.messages, incoming);
+      if (added === 0) return s;
+      return { messages, chatCount: s.chatCount + added, chatSeen: countAsNew ? s.chatSeen : s.chatSeen + added };
+    });
+  }
+
+  /** 최근 채팅을 읽어 합침. 처음 읽은 지난 메시지는 안 읽음에 세지 않음 */
+  async function loadChat(roomId: string): Promise<void> {
+    try {
+      const { supabase } = await loadSupabase();
+      const { data, error } = await supabase
+        .from('df_chat')
+        .select(CHAT_COLUMNS)
+        .eq('room_id', roomId)
+        .order('id', { ascending: false })
+        .limit(CHAT_KEEP);
+      if (currentRoomId !== roomId || error || !data) return;
+      const msgs = (data as unknown[]).map(toChatMessage).filter((x): x is ChatMessage => x !== null);
+      addChat(msgs, chatLoadedFor === roomId);
+      chatLoadedFor = roomId;
+    } catch {
+      // 다음 재조회에서 다시 읽음
+    }
+  }
+
   function unsubscribe() {
+    chatLoadedFor = null;
     currentRoomId = null;
     if (pollTimer) clearInterval(pollTimer);
     pollTimer = null;
@@ -138,7 +175,7 @@ export const useMultiplayerStore = create<MpState>((set, get) => {
   function closeRoom(message: string | null) {
     unsubscribe();
     writeStored(CODE_KEY, null);
-    set({ room: null, players: [], hand: [], exchanges: [], sending: false, live: false, toasts: [], error: message });
+    set({ room: null, players: [], hand: [], exchanges: [], sending: false, live: false, toasts: [], ...NO_CHAT, error: message });
   }
 
   /** 내 손패와 교환 기록. 읽는 동안 또 바뀌면 끝난 뒤 한 번 더 읽음 */
@@ -168,6 +205,7 @@ export const useMultiplayerStore = create<MpState>((set, get) => {
   }
 
   async function refetch(roomId: string): Promise<void> {
+    void loadChat(roomId);
     try {
       const { supabase } = await loadSupabase();
       const [roomRes, playersRes] = await Promise.all([
@@ -228,6 +266,12 @@ export const useMultiplayerStore = create<MpState>((set, get) => {
     channelClient = supabase;
     channel = supabase
       .channel(`df:${roomId}`)
+      // 채팅은 df_chat INSERT 로 받음. 서버가 RLS 로 회원에게만 보냄(보낸 사람도 서버가 채운 값)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'df_chat', filter: `room_id=eq.${roomId}` }, (payload) => {
+        if (currentRoomId !== roomId) return;
+        const msg = toChatMessage(payload.new);
+        if (msg && msg.room_id === roomId) addChat([msg], true);
+      })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'df_rooms', filter: `id=eq.${roomId}` }, (payload) => {
         if (currentRoomId !== roomId) return;
         noteServerTime(payload.commit_timestamp);
@@ -283,7 +327,7 @@ export const useMultiplayerStore = create<MpState>((set, get) => {
       noteServerTime(res.server_now);
       writeStored(NICK_KEY, nickname);
       writeStored(CODE_KEY, res.code);
-      set({ myUserId: userId, room: null, players: [], hand: [], exchanges: [], toasts: [] });
+      set({ myUserId: userId, room: null, players: [], hand: [], exchanges: [], toasts: [], ...NO_CHAT });
       subscribe(supabase, res.room_id);
       await refetch(res.room_id);
       return true;
@@ -326,6 +370,25 @@ export const useMultiplayerStore = create<MpState>((set, get) => {
     exchanges: [],
     offsetMs: 0,
     toasts: [],
+    ...NO_CHAT,
+
+    sendChat: async (body) => {
+      const room = get().room;
+      const text = body.trim();
+      if (!room || !text) return false;
+      try {
+        const { supabase } = await loadSupabase();
+        const { error } = await supabase.rpc('df_send_chat', { p_room: room.id, p_body: text });
+        if (error) throw new Error(error.message);
+        void loadChat(room.id);
+        return true;
+      } catch (e) {
+        const msg = (e as Error).message;
+        set({ error: msg.includes('too many messages') ? '채팅을 너무 빨리 보내고 있습니다.' : errorText(msg) });
+        return false;
+      }
+    },
+    markChatSeen: () => set((s) => ({ chatSeen: s.chatCount })),
 
     createRoom: (nickname, rules) =>
       enter(

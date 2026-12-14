@@ -853,6 +853,22 @@ begin
   where id = p_room;
 end $$;
 
+-- ── 채팅 (⑦) ─────────────────────────────────────────────────────────────
+-- 보내기는 df_send_chat 하나(보낸 사람과 닉네임은 서버가 df_room_players 에서 채움), 읽기는 회원만(RLS select, Realtime INSERT).
+-- 클라이언트 src/lib/chat.ts(CHAT_MAX_LEN)와 값을 맞춤
+create table if not exists public.df_chat (
+  id          bigint generated always as identity primary key,
+  room_id     uuid not null references public.df_rooms(id) on delete cascade,
+  user_id     uuid not null,
+  nickname    text not null check (char_length(nickname) between 1 and 16),
+  body        text not null check (char_length(body) between 1 and 200),
+  created_at  timestamptz not null default now()
+);
+-- 최근 메시지 읽기와 방마다 200개 정리
+create index if not exists df_chat_room_idx on public.df_chat (room_id, id);
+-- 도배 제한이 세는 범위
+create index if not exists df_chat_sender_idx on public.df_chat (room_id, user_id, created_at);
+
 -- ── RLS ──────────────────────────────────────────────────────────────────
 create or replace function public.df_is_member(p_room uuid)
 returns boolean language sql security definer stable set search_path = public as $$
@@ -865,6 +881,7 @@ alter table public.df_rooms enable row level security;
 alter table public.df_room_players enable row level security;
 alter table public.df_hands enable row level security;
 alter table public.df_exchanges enable row level security;
+alter table public.df_chat enable row level security;
 
 drop policy if exists df_rooms_select_member on public.df_rooms;
 create policy df_rooms_select_member on public.df_rooms
@@ -884,10 +901,18 @@ drop policy if exists df_exchanges_select_party on public.df_exchanges;
 create policy df_exchanges_select_party on public.df_exchanges
   for select to authenticated using (auth.uid() = rich_id or auth.uid() = poor_id);
 
+-- 채팅은 지금 회원만
+drop policy if exists df_chat_select_member on public.df_chat;
+create policy df_chat_select_member on public.df_chat
+  for select to authenticated using (public.df_is_member(room_id));
+
 -- 이 프로젝트의 기본 ACL 은 새 테이블에 anon, authenticated 전 권한(TRUNCATE 포함)을 줌. 모두 회수하고 읽기(RLS)만 엶
 revoke all on table public.df_rooms, public.df_room_players, public.df_hands, public.df_exchanges
   from public, anon, authenticated;
 grant select on table public.df_rooms, public.df_room_players, public.df_hands, public.df_exchanges to authenticated;
+revoke all on table public.df_chat from public, anon, authenticated;
+revoke all on sequence public.df_chat_id_seq from public, anon, authenticated;
+grant select on table public.df_chat to authenticated;
 
 -- ── 정리 (pg_cron 이 없어 df_create_room 이 부름) ──────────────────────────
 -- df_ 방만 지움. 한 번에 오래된 순으로 20방까지
@@ -1049,6 +1074,8 @@ begin
 
   if r.status = 'lobby' then
     delete from public.df_room_players where id = me.id;
+    -- 사람이 바뀌었으니 대기실 채팅을 지움. 읽기는 '지금 회원'만 보므로 남겨 두면 다음에 들어오는 사람이 떠난 사람의 대화를 읽음
+    delete from public.df_chat where room_id = p_room;
   else
     update public.df_room_players set left_at = now() where id = me.id;
   end if;
@@ -1075,6 +1102,32 @@ begin
     event_seq = r.event_seq + (case when r.events_txid = txid_current() then 0 else 1 end)
   where id = p_room;
   perform public.df__settle(p_room);
+end $$;
+
+-- 채팅 보내기. 보낸 사람과 닉네임은 서버가 채움
+create or replace function public.df_send_chat(p_room uuid, p_body text)
+returns void language plpgsql security definer set search_path = public as $$
+declare
+  uid uuid := auth.uid();
+  name text;
+  msg text := regexp_replace(coalesce(p_body, ''), '^\s+|\s+$', '', 'g');
+begin
+  if uid is null then raise exception 'not authenticated'; end if;
+  -- 방 행을 잠가 df_leave_room(for update)과 줄을 세움. 나가며 대기실 채팅을 지우는 사이에 남는 메시지가 없게
+  perform 1 from public.df_rooms where id = p_room for key share;
+  select nickname into name from public.df_room_players where room_id = p_room and user_id = uid and left_at is null;
+  if name is null then raise exception 'not a member'; end if;
+  if char_length(msg) = 0 then raise exception 'empty message'; end if;
+  msg := left(msg, 200);
+  -- 같은 방, 같은 사용자 10초에 10개(도배 방지)
+  if (select count(*) from public.df_chat
+        where room_id = p_room and user_id = uid and created_at > now() - interval '10 seconds') >= 10 then
+    raise exception 'too many messages';
+  end if;
+  insert into public.df_chat(room_id, user_id, nickname, body) values (p_room, uid, name, msg);
+  -- 방마다 최근 200개만 남김(방이 정리되면 cascade 로 모두 지워짐)
+  delete from public.df_chat where room_id = p_room and id <= (
+    select id from public.df_chat where room_id = p_room order by id desc offset 200 limit 1);
 end $$;
 
 -- ── 함수 권한 ─────────────────────────────────────────────────────────────
@@ -1120,7 +1173,8 @@ revoke execute on function
   public.df_play(uuid, smallint[], text, int),
   public.df_pass(uuid),
   public.df_timeout(uuid),
-  public.df_leave_room(uuid)
+  public.df_leave_room(uuid),
+  public.df_send_chat(uuid, text)
 from public, anon, authenticated;
 
 -- 게임 RPC 는 로그인(익명 세션 포함, 익명 사용자도 authenticated 롤) 사용자만.
@@ -1135,13 +1189,14 @@ grant execute on function
   public.df_play(uuid, smallint[], text, int),
   public.df_pass(uuid),
   public.df_timeout(uuid),
-  public.df_leave_room(uuid)
+  public.df_leave_room(uuid),
+  public.df_send_chat(uuid, text)
 to authenticated;
 
 -- ── Realtime (Postgres Changes) ──────────────────────────────────────────
 -- replica identity 는 기본값(PK)으로 둠. DELETE 사건에는 필터와 RLS 가 걸리지 않아 full 이면 지운 행 전체(닉네임,
 -- 사용자 id, 방 코드)가 다른 방 구독자에게도 감. UPDATE, INSERT 의 새 행은 기본값이어도 다 실림.
--- df_hands, df_exchanges 는 싣지 않음(손패는 방 version 이 바뀔 때 다시 읽음).
+-- df_hands, df_exchanges 는 싣지 않음(손패는 방 version 이 바뀔 때 다시 읽음). df_chat 은 INSERT 만 받음.
 do $$
 begin
   if not exists (
@@ -1155,5 +1210,11 @@ begin
     where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'df_room_players'
   ) then
     alter publication supabase_realtime add table public.df_room_players;
+  end if;
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'df_chat'
+  ) then
+    alter publication supabase_realtime add table public.df_chat;
   end if;
 end $$;

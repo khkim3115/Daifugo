@@ -315,6 +315,7 @@ const PUBLIC_RPCS: Record<string, { args: string[]; returns: string }> = {
   df_pass: { args: ['p_room uuid'], returns: 'void' },
   df_timeout: { args: ['p_room uuid'], returns: 'boolean' },
   df_leave_room: { args: ['p_room uuid'], returns: 'void' },
+  df_send_chat: { args: ['p_room uuid', 'p_body text'], returns: 'void' },
 };
 
 /** df_ 테이블에서 anon, authenticated, PUBLIC 에 남겨 둘 권한. 여기 없는 것은 모두 회수돼 있어야 함 */
@@ -323,8 +324,9 @@ const TABLE_GRANTS: Record<string, string[]> = {
   df_room_players: ['authenticated:SELECT'],
   df_hands: ['authenticated:SELECT'],
   df_exchanges: ['authenticated:SELECT'],
+  df_chat: ['authenticated:SELECT'],
 };
-const REALTIME_TABLES = ['df_room_players', 'df_rooms'];
+const REALTIME_TABLES = ['df_chat', 'df_room_players', 'df_rooms'];
 
 {
   const AUTH_FNS = new Set([...Object.keys(PUBLIC_RPCS), 'df_is_member']);
@@ -396,6 +398,9 @@ const REALTIME_TABLES = ['df_room_players', 'df_rooms'];
     `update public.df_hands set cards = '{}'`,
     `insert into public.df_hands(room_id, user_id, seat, cards) values ('${u}', '${u}', 0, '{}')`,
     `delete from public.df_exchanges`,
+    `insert into public.df_chat(room_id, user_id, nickname, body) values ('${u}', '${u}', 'x', 'x')`,
+    `update public.df_chat set body = 'x'`,
+    `delete from public.df_chat`,
   ]) {
     for (const role of ['anon', 'authenticated'] as const) {
       try {
@@ -835,6 +840,39 @@ async function playSession(cfg: (typeof CONFIGS)[number], n: number, rand: () =>
     if (!same(rows, want[i])) fail(`교환 RLS: 자리 ${i} 가 본 행 ${canon(rows)} / ${canon(want[i])}`);
   });
   ok('교환 기록은 주고받은 두 사람만 봄');
+}
+
+/* ── 7. 채팅 ──────────────────────────────────────────────────────────── */
+{
+  await freshDb();
+  const room = await newRoom(3, 'easy', {}, 3);
+  const { id, users } = room;
+  const outsider = uid();
+  await rpc(users[1], 'df_send_chat', { p_room: id, p_body: '  안녕하세요  ' });
+  const rows = await visible<Row>(users[0], 'select user_id, nickname, body from public.df_chat where room_id = $1', [id]);
+  if (rows.length !== 1 || rows[0].body !== '안녕하세요' || rows[0].nickname !== '참가1' || rows[0].user_id !== users[1]) {
+    fail(`채팅 읽기 ${canon(rows)}`);
+  }
+  if ((await visible(outsider, 'select * from public.df_chat')).length !== 0) fail('비회원이 채팅을 봄');
+  await expectErr('비회원 채팅', outsider, 'df_send_chat', { p_room: id, p_body: 'x' }, 'not a member');
+  await expectErr('빈 채팅', users[0], 'df_send_chat', { p_room: id, p_body: '   ' }, 'empty message');
+  await rpc(users[0], 'df_send_chat', { p_room: id, p_body: 'ㄱ'.repeat(300) });
+  const long = await su<{ n: number }>('select max(char_length(body))::int as n from public.df_chat where room_id = $1', [id]);
+  if (long[0].n !== 200) fail(`긴 채팅 자르기 ${long[0].n}`);
+  for (let i = 0; i < 9; i++) await rpc(users[2], 'df_send_chat', { p_room: id, p_body: `m${i}` });
+  await rpc(users[2], 'df_send_chat', { p_room: id, p_body: 'm9' });
+  await expectErr('도배 제한', users[2], 'df_send_chat', { p_room: id, p_body: 'm10' }, 'too many messages');
+  // 대기실에서 누가 나가면 채팅을 지움
+  await rpc(users[2], 'df_leave_room', { p_room: id });
+  const left = await su<{ n: number }>('select count(*)::int as n from public.df_chat where room_id = $1', [id]);
+  if (left[0].n !== 0) fail(`대기실 나가기 뒤 채팅 ${left[0].n}개 남음`);
+  // 방마다 200개만 남김
+  await su(`insert into public.df_chat(room_id, user_id, nickname, body)
+    select $1, $2, 'x', 'm' || g from generate_series(1, 230) g`, [id, users[0]]);
+  await rpc(users[1], 'df_send_chat', { p_room: id, p_body: 'last' });
+  const kept = await su<{ n: number }>('select count(*)::int as n from public.df_chat where room_id = $1', [id]);
+  if (kept[0].n !== 200) fail(`채팅 200개 정리 ${kept[0].n}`);
+  ok('채팅: 회원만 읽기, 보낸 사람은 서버가 채움, 자르기, 도배 제한, 대기실 나가기 정리, 200개 정리');
 }
 
 await db.close();
