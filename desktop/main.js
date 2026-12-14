@@ -10,7 +10,7 @@
 //   임시 프로필, ?smoke 진입, 기록 전용 열기, 원격 요청 기록과 취소, 콘솔 수집. 오류 상자는 띄우지 않음(stderr 와 exit 1)
 // - 시각은 모두 performance.now() 로 잼
 
-const { app, BrowserWindow, Menu, Tray, dialog, ipcMain, nativeImage, net, protocol, screen, session, shell } = require('electron');
+const { app, BrowserWindow, ClipboardItem, Menu, Tray, clipboard, dialog, ipcMain, nativeImage, net, protocol, screen, session, shell } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
@@ -382,7 +382,8 @@ function appInfo() {
 /**
  * 스모크 준비(ready 뒤, 설정, 트레이, 창보다 먼저). 결정 기록을 모으고, 허용 주소는 열지 않고 기록만 하고,
  * app:, devtools:, data:, 렌더러 루트 안 file: 밖 요청은 모두 기록하고 취소함. 스모크 두 채널도 같은 발신자 검증으로 받음.
- * 실행기(smoke/run.cjs)는 여기서만 require 하고, 실행기는 만들 때 로그인 항목 쓰기를 기록 전용 대체 함수로 바꿈(자동 실행 처리보다 먼저)
+ * 실행기(smoke/run.cjs)는 여기서만 require 하고, 실행기는 만들 때 로그인 항목 쓰기를 기록 전용 대체 함수로 바꿈(자동 실행 처리보다 먼저).
+ * clipboard, ClipboardItem 은 실행기가 클립보드 검사 앞뒤로 이 PC 의 클립보드를 읽어 두고 되돌리는 데만 씀
  * @param {ReturnType<typeof createGuardedIpc>} ipc
  * @param {string} root 렌더러 루트
  * @param {{ outDir: string, nonce: string }} args
@@ -422,6 +423,8 @@ function prepareSmoke(ipc, root, args) {
     app,
     session: session.defaultSession,
     net,
+    clipboard,
+    ClipboardItem,
     getWindow: () => liveWindow(),
     getMenuTemplate: () => buildMenuTemplate(),
     trayBuild,

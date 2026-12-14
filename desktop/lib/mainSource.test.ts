@@ -236,6 +236,14 @@ describe('main.js 스모크 연결', () => {
     expect(SOURCE).toContain('canManageLoginItems({ isPackaged: app.isPackaged, smoke: smokeArgs.enabled, platform: process.platform })');
   });
 
+  it('clipboard, ClipboardItem 은 require 구조 분해와 스모크 실행기 ctx 에만 나옴', () => {
+    const body = functionBody(SOURCE, 'prepareSmoke');
+    expect(body).toMatch(/^\s*clipboard,$/m);
+    expect(body).toMatch(/^\s*ClipboardItem,$/m);
+    expect(count(SOURCE, 'clipboard')).toBe(2);
+    expect(count(SOURCE, 'ClipboardItem')).toBe(2);
+  });
+
   it('콘솔은 개발 실행이나 스모크일 때만 받음', () => {
     expect(SOURCE).toContain("if (!app.isPackaged || smokeLog !== null) win.webContents.on('console-message', (details) => onConsoleMessage(details));");
   });

@@ -4,12 +4,14 @@
 // - 끝나면 result.json(과 screenshot.png)을 쓰고 트레이 메뉴 '종료' 의 click 으로 끝냄. 45초 감시 타이머가 먼저 울리면 그때까지의 결과로 끝냄
 // - 페이지 조작은 executeJavaScript(사용자 동작으로)로 함. 원격 요청 기록, 결정 기록, 콘솔, preload 보고는 main 이 ctx 배열에 모음
 // - 로그인 항목 쓰기는 만들 때 기록 전용 대체 함수로 바꿔 둠(loginItem 검사가 끝까지 서 있는지 봄)
+// - 클립보드는 permissions 검사의 쓰기 앞에서 읽어 두고 쓰기 시도 뒤 바로 되돌림(감시 타이머로 끝날 때도)
 // - 검사별 판정은 설계 6절 표와 계획 Task 10
 
 const fs = require('node:fs');
 const path = require('node:path');
 const { ENTRY_URL } = require('../lib/appProtocol.cjs');
 const { DF_DESKTOP_KEYS } = require('../lib/channels.cjs');
+const { restoreClipboard, saveClipboard } = require('../lib/clipboardRestore.cjs');
 const { REQUIRED_CHECKS } = require('../lib/smokeResult.cjs');
 const { TRAY_LABELS, menuLabels, titleLabel } = require('../lib/trayMenu.cjs');
 const { BLUR_GRACE_MS } = require('../lib/windowPolicy.cjs');
@@ -28,6 +30,11 @@ const BLOCKED_URL = 'https://example.com/';
 const ALLOWED_URL = 'https://khkim3115.github.io/Daifugo/';
 const BARRIER = 'df-smoke-barrier';
 const SECURITY_WARNING = 'Electron Security Warning';
+// 클립보드 읽어 두기와 되돌리기 한 번의 시간 한도
+const CLIPBOARD_MS = 3000;
+// 페이지의 writeText 는 OS 클립보드에 닿기 전에 끝나므로 닿기를 기다리는 한도와, 되돌린 뒤 늦은 쓰기가 없는지 다시 읽기까지의 간격
+const CLIPBOARD_LAND_MS = 2000;
+const CLIPBOARD_SETTLE_MS = 300;
 // 루트 밖 탈출(appProtocol.test.ts 의 목록), 없는 파일, 빌드 정보, 다른 호스트.
 // 실제 요청은 Chromium 이 '..', '%2e%2e' 를 접은 뒤 처리기에 오므로 '/assets/%2e%2e/tray.html' 은 '/tray.html'(200)이 됨.
 // 루트 안 파일로 가는 점 세그먼트 거부는 접히지 않는 '..%2f' 꼴로 봄
@@ -52,6 +59,8 @@ const NOT_FOUND_URLS = Object.freeze([
  * @property {import('electron').App} app
  * @property {import('electron').Session} session
  * @property {import('electron').Net} net
+ * @property {import('electron').Clipboard} clipboard
+ * @property {typeof import('electron').ClipboardItem} ClipboardItem
  * @property {() => import('electron').BrowserWindow | null} getWindow
  * @property {() => Array<Record<string, any>>} getMenuTemplate
  * @property {{ csp: { meta: string, header: string }, workerScript: string | null } & Record<string, unknown>} trayBuild
@@ -86,12 +95,57 @@ function createSmokeRun(ctx) {
   let finished = false;
   /** @type {ReturnType<typeof setTimeout> | null} */
   let watchdog = null;
+  /** @type {Awaited<ReturnType<typeof saveClipboard>> | null} 읽어 두고 아직 되돌리지 않은 클립보드 */
+  let pendingClipboard = null;
   const startedAt = performance.now();
 
   function win() {
     const w = ctx.getWindow();
     if (w === null) throw new Error('창 없음');
     return w;
+  }
+
+  /** main 이 넘겨준 Electron clipboard(lib 의 모양으로) */
+  function clipboardApi() {
+    return /** @type {import('../lib/clipboardRestore.cjs').ClipboardLike} */ (/** @type {unknown} */ (ctx.clipboard));
+  }
+
+  /**
+   * 읽어 둔 클립보드로 되돌림. 던지지 않음(시간 초과도 결과로)
+   * @param {Awaited<ReturnType<typeof saveClipboard>>} saved
+   * @returns {Promise<{ restored: boolean, error: string | null }>}
+   */
+  async function putClipboardBack(saved) {
+    const ItemClass = /** @type {import('../lib/clipboardRestore.cjs').ItemClass} */ (/** @type {unknown} */ (ctx.ClipboardItem));
+    try {
+      const restore = await withTimeout(restoreClipboard(clipboardApi(), ItemClass, saved), CLIPBOARD_MS, '클립보드 되돌리기');
+      if (!restore.restored) return restore;
+      // 늦게 닿은 페이지 쓰기가 되돌린 내용을 덮지 않았는지 잠시 뒤 다시 봄
+      await delay(CLIPBOARD_SETTLE_MS);
+      const text = await withTimeout(clipboardApi().readText(), CLIPBOARD_MS, '클립보드 다시 읽기');
+      return text === saved.text ? restore : { restored: false, error: '되돌린 뒤 바뀜' };
+    } catch (err) {
+      return { restored: false, error: errorText(err) };
+    }
+  }
+
+  /**
+   * OS 클립보드 글이 text 가 되기를 기다림(던지지 않음)
+   * @param {string} text
+   * @param {number} ms
+   * @returns {Promise<boolean>}
+   */
+  async function waitClipboardText(text, ms) {
+    const until = performance.now() + ms;
+    for (;;) {
+      try {
+        if ((await withTimeout(clipboardApi().readText(), CLIPBOARD_MS, '클립보드 읽기')) === text) return true;
+      } catch {
+        // 다음 차례에 다시 읽음
+      }
+      if (performance.now() >= until) return false;
+      await delay(POLL_MS);
+    }
   }
 
   /**
@@ -262,13 +316,38 @@ function createSmokeRun(ctx) {
 
   async function checkPermissions() {
     // 클립보드 쓰기는 문서에 포커스가 있어야 권한 요청까지 감. 다른 창이 포커스를 가져가 실패하면 다시 보인 뒤 한 번만 더 함
-    const writeClipboard = () => evalPage("navigator.clipboard.writeText('x').then(() => 'ok', (e) => String(e))");
-    const focus = [await ensurePageFocus()];
-    let clipboard = await writeClipboard();
-    if (clipboard !== 'ok' && String(clipboard).includes('not focused')) {
-      focus.push(await ensurePageFocus(true));
+    // 쓰는 값은 실행마다 다른 표지(닿았는지를 OS 클립보드에서 알아보려고)
+    const marker = `df-smoke-${ctx.args.nonce}`;
+    const writeClipboard = () => evalPage(`navigator.clipboard.writeText('${marker}').then(() => 'ok', (e) => String(e))`);
+    // 이 PC 의 클립보드를 쓰기 전에 읽어 두고, 쓰기 시도가 끝나면(실패, 시간 초과 포함) 알림, 위치 요청보다 먼저 되돌림
+    const saved = await withTimeout(saveClipboard(clipboardApi()), CLIPBOARD_MS, '클립보드 읽어 두기');
+    pendingClipboard = saved;
+    /** @type {string[]} */
+    const focus = [];
+    /** @type {unknown} */
+    let clipboard = '';
+    /** @type {string | null} */
+    let writeError = null;
+    let restore = { restored: false, error: /** @type {string | null} */ ('되돌리지 않음') };
+    /** @type {boolean | null} 표지가 OS 클립보드에 닿았는지(쓰기가 끝났거나 시간 초과였을 때만 봄) */
+    let landed = null;
+    try {
+      focus.push(await ensurePageFocus());
       clipboard = await writeClipboard();
+      if (clipboard !== 'ok' && String(clipboard).includes('not focused')) {
+        focus.push(await ensurePageFocus(true));
+        clipboard = await writeClipboard();
+      }
+    } catch (err) {
+      writeError = errorText(err);
+    } finally {
+      if (clipboard === 'ok' || writeError !== null) landed = await waitClipboardText(marker, CLIPBOARD_LAND_MS);
+      restore = await putClipboardBack(saved);
+      pendingClipboard = null;
     }
+    const restoreDetail = restore.restored ? { clipboardRestored: true, landed } : { clipboardRestored: false, landed, restoreError: restore.error };
+    // 쓰기 시도가 던지면(시간 초과 등) 전처럼 이 검사는 실패. 되돌린 결과는 남김
+    if (writeError !== null) return { ok: false, detail: JSON.stringify({ focus, clipboard: `오류: ${writeError}`, ...restoreDetail }) };
     const others = await evalPage(
       `(async () => ({
         notifications: await Notification.requestPermission(),
@@ -289,9 +368,10 @@ function createSmokeRun(ctx) {
       !decided('notifications', true) &&
       decided('geolocation', false) &&
       !decided('geolocation', true) &&
-      strayAllowed.length === 0;
+      strayAllowed.length === 0 &&
+      restore.restored;
     const seen = list.map((r) => `${r.kind}:${String(r.permission)}=${String(r.allowed)}`);
-    return { ok, detail: JSON.stringify({ focus, page, records: [...new Set(seen)] }) };
+    return { ok, detail: JSON.stringify({ focus, page, ...restoreDetail, records: [...new Set(seen)] }) };
   }
 
   /**
@@ -463,7 +543,7 @@ function createSmokeRun(ctx) {
   }
 
   /**
-   * 결과를 쓰고 메뉴 '종료' 로 끝냄. 한 번만 돎
+   * 끝냄. 한 번만 돎. 되돌리지 않은 클립보드가 있으면 되돌린 뒤 결과를 쓰고 메뉴 '종료' 로 끝냄
    * @param {string | null} problem 감시 타이머나 실행기 자체 오류
    */
   function finish(problem) {
@@ -471,6 +551,21 @@ function createSmokeRun(ctx) {
     finished = true;
     if (watchdog !== null) clearTimeout(watchdog);
     if (problem !== null) checks.push({ name: 'runner', ok: false, detail: problem });
+    // 클립보드 검사 도중에 끝나면(감시 타이머) 되돌린 뒤 씀
+    const pending = pendingClipboard;
+    pendingClipboard = null;
+    if (pending === null) {
+      writeAndQuit();
+      return;
+    }
+    putClipboardBack(pending).then((restore) => {
+      if (!restore.restored) checks.push({ name: 'runner', ok: false, detail: `클립보드 되돌리기 실패: ${restore.error}` });
+      writeAndQuit();
+    });
+  }
+
+  /** 결과를 쓰고 메뉴 '종료' 로 끝냄 */
+  function writeAndQuit() {
     const order = (/** @type {string} */ name) => {
       const i = REQUIRED_CHECKS.indexOf(name);
       return i === -1 ? REQUIRED_CHECKS.length : i;
