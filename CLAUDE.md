@@ -92,17 +92,30 @@ VITE_SUPABASE_ANON_KEY=<publishable(anon) 키>
 
 ### 스냅샷 쿼리 (df_ 밖 객체)
 
-적용 전후로 같은 결과인지 비교함. 결과는 파일로 남기지 않고 대화에서만 비교함(공유 프로젝트의 다른 게임 구조가 레포에 남지 않게).
+적용 전후로 같은 결과인지 비교함. 결과는 개수와 md5 만 대화에서 비교하고 파일로 남기지 않음(공유 프로젝트의 다른 게임 구조가 레포에 남지 않게).
 
 ```sql
-select c.relname, c.relkind, c.relacl::text
-from pg_class c join pg_namespace n on n.oid = c.relnamespace
-where n.nspname = 'public' and c.relname not like 'df\_%' order by 1;
-
-select p.proname, pg_get_function_identity_arguments(p.oid), p.proacl::text, md5(pg_get_functiondef(p.oid))
-from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-where n.nspname = 'public' and p.proname not like 'df\_%' order by 1, 2;
+with rels as (
+  select c.relname::text || ':' || c.relkind::text || ':' || coalesce(c.relacl::text, '-') || ':' || c.relrowsecurity::text || ':' || c.relreplident::text as x
+  from pg_class c join pg_namespace n on n.oid = c.relnamespace
+  where n.nspname = 'public' and c.relname not like 'df\_%'
+), fns as (
+  select p.proname::text || '(' || pg_get_function_identity_arguments(p.oid) || '):' || coalesce(p.proacl::text, '-') || ':' || md5(pg_get_functiondef(p.oid)) as x
+  from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+  where n.nspname = 'public' and p.proname not like 'df\_%'
+), pols as (
+  select tablename::text || ':' || policyname::text || ':' || coalesce(qual, '-') || ':' || coalesce(with_check, '-') || ':' || array_to_string(roles, ',') as x
+  from pg_policies where schemaname = 'public' and tablename not like 'df\_%'
+), pub as (
+  select tablename::text as x from pg_publication_tables where pubname = 'supabase_realtime' and tablename not like 'df\_%'
+)
+select 'rels' k, count(*) n, md5(string_agg(x, '|' order by x)) h from rels
+union all select 'fns', count(*), md5(string_agg(x, '|' order by x)) from fns
+union all select 'policies', count(*), md5(string_agg(x, '|' order by x)) from pols
+union all select 'publication', count(*), md5(string_agg(x, '|' order by x)) from pub;
 ```
+
+- Supabase 프로젝트: 공유 프로젝트 이름은 `yacht-dice` (MCP `list_projects` 로 id 확인). 값은 문서에 적지 않음
 
 ## 배포, CI
 
