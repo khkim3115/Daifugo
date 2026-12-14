@@ -1,11 +1,16 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Screens } from '../ui/Screens';
 import '../index.css';
+import './tray.css';
+import { TrayApp } from './TrayApp';
 
-// 트레이 최소 진입(Task 5 에서 TrayApp 으로 대체)
+// 스모크 확인 때만 AI 확인 훅을 붙임
+if (location.search.includes('smoke')) {
+  void import('./smoke').then((m) => m.installSmokeHooks());
+}
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <Screens hubLink={false} />
+    <TrayApp />
   </StrictMode>,
 );
