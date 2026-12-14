@@ -119,8 +119,9 @@ export function errorText(raw: string): string {
   return '문제가 생겼습니다: ' + raw;
 }
 
-/** 남은 시간(초). offsetMs = 서버 시계 - 기기 시계 */
-export function secondsLeft(deadline: string | null, offsetMs: number, now = Date.now()): number | null {
+/** 남은 시간(초). offsetMs = 서버 시계 - 기기 시계. cap 은 그 단계의 제한 시간(시계 오차로 넘치지 않게 자름) */
+export function secondsLeft(deadline: string | null, offsetMs: number, now = Date.now(), cap?: number): number | null {
   if (!deadline) return null;
-  return Math.max(0, (Date.parse(deadline) - (now + offsetMs)) / 1000);
+  const left = Math.max(0, (Date.parse(deadline) - (now + offsetMs)) / 1000);
+  return cap === undefined ? left : Math.min(cap, left);
 }

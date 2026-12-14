@@ -1,4 +1,5 @@
 // 온라인 게임 화면: 스토어 상태를 TableView 로 바꿔 Table 에 넘김
+import { EXCHANGE_SECONDS } from '../core/rules';
 import { titleOf } from '../core/session';
 import { describeEvent } from '../core/view';
 import { configFromRoom, fieldFromRoom, secondsLeft } from '../store/mpModel';
@@ -64,7 +65,12 @@ export function OnlineGame() {
     floorOwner: room.floor_owner,
     turn: room.turn,
     hand,
-    secondsLeft: secondsLeft(room.deadline, offsetMs, now),
+    secondsLeft: secondsLeft(
+      room.deadline,
+      offsetMs,
+      now,
+      room.status === 'playing' ? room.turn_seconds : room.status === 'exchange' ? EXCHANGE_SECONDS : undefined,
+    ),
     exchanges: exViews,
     sending,
     error,

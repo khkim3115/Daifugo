@@ -48,6 +48,12 @@ async function bot(i: number) {
       console.log(`봇${i + 1}: 세션 끝`);
       return;
     }
+    // 시간 초과 처리는 version 이 그대로여도 함
+    if (r.deadline && Date.now() > Date.parse(r.deadline) + 1500 + i * 700) {
+      await sb.rpc('df_timeout', { p_room: roomId });
+      lastVersion = -1;
+      continue;
+    }
     if (r.version === lastVersion) continue;
     const { data: me } = await sb.from('df_room_players').select('seat').eq('room_id', roomId).eq('user_id', (await sb.auth.getUser()).data.user!.id).maybeSingle();
     const mySeat = (me?.seat as number | null) ?? -1;
@@ -78,9 +84,6 @@ async function bot(i: number) {
       }
       lastVersion = -1;
       continue;
-    }
-    if (r.deadline && Date.now() > Date.parse(r.deadline) + 1500) {
-      await sb.rpc('df_timeout', { p_room: roomId });
     }
     lastVersion = r.version;
   }

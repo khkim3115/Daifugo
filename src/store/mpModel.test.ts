@@ -73,4 +73,11 @@ describe('방 행 → 규칙 엔진', () => {
     expect(secondsLeft('2026-12-14T00:00:10Z', 0, now + 20000)).toBe(0);
     expect(secondsLeft(null, 0, now)).toBe(null);
   });
+
+  it('남은 시간은 제한 시간을 넘지 않음 (기기와 서버 시계가 조금 어긋날 때)', () => {
+    const now = Date.parse('2026-12-14T00:00:00Z');
+    expect(secondsLeft('2026-12-14T00:01:00.400Z', 0, now, 60)).toBe(60);
+    expect(secondsLeft('2026-12-14T00:00:10Z', 0, now, 60)).toBe(10);
+    expect(secondsLeft('2026-12-14T00:01:00.400Z', 0, now)).toBe(60.4);
+  });
 });
