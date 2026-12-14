@@ -7,7 +7,8 @@ const DEFAULT_SRC_NONE = "default-src 'none'";
 // 응답 헤더에 실릴 값이라 출력 가능한 ASCII 만 받음
 const HEADER_SAFE_RE = /^[\x20-\x7e]+$/;
 const WORKER_SCRIPT_RE = /^assets\/[^/\\]+\.js$/;
-const HTTPS_ORIGIN_RE = /^https:\/\/[a-z0-9-]+(?:\.[a-z0-9-]+)*(?::\d+)?$/;
+// https 출처, 또는 로컬(localhost, 127.0.0.1)의 http 출처(buildTrayCsp 가 허용하는 범위)
+const ORIGIN_RE = /^(?:https:\/\/[a-z0-9-]+(?:\.[a-z0-9-]+)*|http:\/\/(?:localhost|127\.0\.0\.1))(?::\d+)?$/;
 
 const fail = (error) => ({ ok: false, error });
 const isRecord = (v) => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -29,8 +30,8 @@ function parseTrayBuild(text) {
   if (!HEADER_SAFE_RE.test(meta) || !HEADER_SAFE_RE.test(header)) return fail('csp 에 출력 가능한 ASCII 밖 글자가 있음');
   if (!meta.startsWith(DEFAULT_SRC_NONE)) return fail(`csp.meta 가 ${DEFAULT_SRC_NONE} 로 시작하지 않음`);
   if (header !== meta + FRAME_ANCESTORS) return fail('csp.header 가 csp.meta + frame-ancestors 와 다름');
-  if (supabaseOrigin !== null && !(typeof supabaseOrigin === 'string' && HTTPS_ORIGIN_RE.test(supabaseOrigin))) {
-    return fail('supabaseOrigin 이 null 도 https 출처도 아님');
+  if (supabaseOrigin !== null && !(typeof supabaseOrigin === 'string' && ORIGIN_RE.test(supabaseOrigin))) {
+    return fail('supabaseOrigin 이 null 도 허용 출처도 아님');
   }
   if (workerScript !== null && !(typeof workerScript === 'string' && WORKER_SCRIPT_RE.test(workerScript))) {
     return fail('workerScript 가 null 도 assets/<이름>.js 도 아님');

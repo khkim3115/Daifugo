@@ -23,6 +23,15 @@ describe('parseTrayBuild', () => {
     expect(parse({ ...valid(), supabaseOrigin: null, workerScript: null }).ok).toBe(true);
   });
 
+  it('로컬 http 출처 통과', () => {
+    const local = buildTrayCsp('http://localhost:54321');
+    expect(local.supabaseOrigin).toBe('http://localhost:54321');
+    const info = { ...valid(), csp: { meta: local.meta, header: local.header }, supabaseOrigin: local.supabaseOrigin };
+    expect(parse(info).ok).toBe(true);
+    expect(parse({ ...info, supabaseOrigin: 'http://127.0.0.1:54321' }).ok).toBe(true);
+    expect(parse({ ...info, supabaseOrigin: 'http://example.com' }).ok).toBe(false);
+  });
+
   it('거부', () => {
     const v = valid();
     const bad: unknown[] = [
