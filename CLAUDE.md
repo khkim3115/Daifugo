@@ -18,6 +18,7 @@ npm run dev                  # vite dev server, http://localhost:5173
 npm test                     # vitest run: 규칙 엔진, 스토어 계약, 표기 가드
 npm run test:watch
 npm run test:sql             # 서버 plpgsql 과 TS 엔진의 결과 대조(로컬 PGlite). `-- --deep` 은 깊은 모드
+npm run sql:defs             # 마이그레이션을 올린 로컬 PGlite 의 df_ 정의 해시(서버 적용본 비교용)
 npm run typecheck            # tsc --noEmit
 npm run build                # tsc --noEmit + vite build, dist/
 npm run preview              # 빌드 결과 서빙
@@ -69,8 +70,11 @@ docs/          RULES.md(규칙 정본), progress/(계획, 장부)
   2. `npm run test:sql -- --deep` 로 로컬 대조(TS 엔진과 같은 결과인지, 마이그레이션 누적 = schema.sql 인지)
   3. **적용 전에 SQL 전문을 사용자에게 보이고 승인받음** (MCP `apply_migration`, `execute_sql` 의 DDL 포함)
   4. 적용 전에 df_ 밖 객체의 권한과 정의 스냅샷을 뜸 (아래 '스냅샷 쿼리')
-  5. 적용
-  6. 스냅샷이 그대로인지, df_ 권한 매트릭스가 허용 목록과 같은지 확인
+  5. 적용. MCP `apply_migration` 이 확인 창 없이 거절되면 사용자가 대시보드 SQL Editor 에 마이그레이션 전문을 붙여 넣어 실행함
+  6. 스냅샷이 그대로인지, df_ 권한 매트릭스가 허용 목록과 같은지 확인(`scripts/sql-parity.ts` 의 권한 쿼리를 서버에서 읽기 전용으로 돌림).
+     정의는 `scripts/df-defs.sql` 을 서버에서 돌린 결과와 `npm run sql:defs`(마이그레이션을 차례로 올린 로컬 PGlite) 결과가 줄마다 같은지 봄.
+     대시보드로 붙여 넣으면 함수 본문 줄 끝이 CRLF 가 되므로 이 쿼리는 CR 을 빼고 비교함. PGlite 는 Postgres 18, 서버는 17 이라
+     `pg_get_functiondef` 문자열과 NOT NULL 제약 개수는 원래 다름
 - 손패는 `df_hands` 에 따로 두고 본인만 select 하는 RLS 로 막음. 다른 사람은 방 행의 장수(`hand_counts`)만 봄
 - `multiplayerStore.ts` 는 쓰기를 RPC 로만 함. 읽기는 Realtime 구독과 회원 SELECT(RLS) 재조회, 끊긴 동안은 폴링
 - Supabase 클라이언트는 `lib/supabase` 를 **동적 import** 로만 불러옴(`lib/loadSupabase.ts` 의 약속 하나를 나눠 씀)
