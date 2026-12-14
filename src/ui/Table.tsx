@@ -94,7 +94,7 @@ export function Table({ view, onPlay, onPass, onExchange, onLeave, onNext, leave
   return (
     <main className="page table">
       <header className="room-head">
-        <RuleBadges config={config} rounds={{ now: view.roundNo, total: view.roundsTotal }} turnSeconds={view.turnSeconds} />
+        <RuleBadges config={config} rounds={{ now: view.roundNo, total: view.roundsTotal }} turnSeconds={view.turnSeconds || undefined} />
         <button type="button" className="ghost" onClick={onLeave}>
           {leaveLabel}
         </button>
