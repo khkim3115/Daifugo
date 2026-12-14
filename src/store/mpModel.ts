@@ -76,7 +76,7 @@ export function configFromRoom(r: Pick<RoomRow, 'rule_mode' | 'opt_suit_lock' | 
   });
 }
 
-export function floorPlay(r: RoomRow): Play | null {
+export function floorPlay(r: Pick<RoomRow, 'floor_cards' | 'floor_kind' | 'floor_rank' | 'floor_suits'>): Play | null {
   if (!r.floor_cards || !r.floor_kind || r.floor_rank === null) return null;
   return { kind: r.floor_kind, cards: r.floor_cards, rank: r.floor_rank, size: r.floor_cards.length, suits: r.floor_suits ?? 0 };
 }
