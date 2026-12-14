@@ -124,10 +124,14 @@ export interface AiInput {
   /** 이미 나온 카드(어려움의 손패 추정용) */
   played: number[];
   seed: number;
+  /** 어려움의 굴리기 시간 예산(ms). 넘기면 그때까지 굴린 결과로 고름. 없으면 끝까지 굴림(온라인 봇은 Edge Function CPU 한도 때문에 씀) */
+  budgetMs?: number;
+  /** 시계(시험용). 기본 performance.now */
+  now?: () => number;
 }
 
 /** AI 의 행동 하나 */
-export function chooseAction({ state, seat, difficulty, played, seed }: AiInput): Action {
+export function chooseAction({ state, seat, difficulty, played, seed, budgetMs, now = () => performance.now() }: AiInput): Action {
   const rand = mulberry32(seed);
   if (state.phase === 'exchange') {
     const e = state.exchanges.find((x) => x.rich === seat && x.returned === null);
@@ -140,24 +144,23 @@ export function chooseAction({ state, seat, difficulty, played, seed }: AiInput)
     return top[Math.floor(rand() * top.length)].action;
   }
   if (difficulty === 'normal' || ranked.length === 1) return ranked[0].action;
-  // 어려움: 상위 후보마다 무작위로 채운 판을 끝까지 굴려 평균 순위가 가장 좋은 행동
+  // 어려움: 상위 후보마다 무작위로 채운 판을 끝까지 굴려 평균 순위가 가장 좋은 행동.
+  // 후보를 한 번씩 돌아가며 굴려서 예산 때문에 일찍 멈춰도 후보마다 굴린 횟수가 같음
   const cands = ranked.slice(0, 5);
   const samples = 12;
-  let best = cands[0].action;
-  let bestAvg = Infinity;
-  for (const c of cands) {
-    let sum = 0;
-    for (let i = 0; i < samples; i++) {
+  const sums = cands.map(() => 0);
+  const t0 = budgetMs === undefined ? 0 : now();
+  for (let i = 0; i < samples; i++) {
+    cands.forEach((c, k) => {
       const d = determinize(state, seat, played, rand);
-      sum += rollout(applyAction(d, c.action).state, seat);
-    }
-    const avg = sum / samples;
-    if (avg < bestAvg - 1e-9) {
-      bestAvg = avg;
-      best = c.action;
-    }
+      sums[k] += rollout(applyAction(d, c.action).state, seat);
+    });
+    if (budgetMs !== undefined && now() - t0 >= budgetMs) break;
   }
-  return best;
+  // 굴린 횟수가 같으니 합으로 견줌. 같으면 휴리스틱 순서가 앞인 후보
+  let best = 0;
+  for (let k = 1; k < cands.length; k++) if (sums[k] < sums[best] - 1e-9) best = k;
+  return cands[best].action;
 }
 
 /** 시험용: 지금 바닥에서 이 패를 낼 수 있는 손패인지 */

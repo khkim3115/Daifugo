@@ -9,6 +9,9 @@ import { type Difficulty, chooseAction } from './ai';
 /** 남의 손패 자리를 채우는 값(카드를 모름) */
 const UNKNOWN = -1;
 
+/** 어려움 굴리기 시간 예산(ms). Edge Function 은 요청당 CPU 2초라 첫 실행(데우기 전)도 넉넉히 들어오게 둠 */
+export const HARD_BUDGET_MS = 600;
+
 type RoomFields = Pick<
   RoomRow,
   | 'rule_mode'
@@ -79,9 +82,17 @@ export function stateFromBotView(v: BotView): RoundState {
   };
 }
 
-/** 봇의 수. 계단은 고른 가장 낮은 칸을 low 로 실어 서버가 같은 패로 읽게 함 */
-export function botMove(v: BotView, seed: number): BotMove {
-  const a = chooseAction({ state: stateFromBotView(v), seat: v.seat, difficulty: v.level, played: v.gone, seed });
+/** 봇의 수. 계단은 고른 가장 낮은 칸을 low 로 실어 서버가 같은 패로 읽게 함. now 는 시험용 시계 */
+export function botMove(v: BotView, seed: number, now?: () => number): BotMove {
+  const a = chooseAction({
+    state: stateFromBotView(v),
+    seat: v.seat,
+    difficulty: v.level,
+    played: v.gone,
+    seed,
+    budgetMs: HARD_BUDGET_MS,
+    now,
+  });
   if (a.type === 'pass') return { type: 'pass' };
   if (a.type === 'exchange') return { type: 'exchange', cards: a.cards.slice() };
   return { type: 'play', cards: a.play.cards.slice(), kind: a.play.kind, low: a.play.kind === 'stair' ? a.play.rank : null };

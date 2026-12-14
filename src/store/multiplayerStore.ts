@@ -12,11 +12,14 @@ import type { Difficulty } from '../engine/ai';
 import { CHAT_COLUMNS, CHAT_KEEP, type ChatMessage, mergeMessages, toChatMessage } from '../lib/chat';
 import { loadSupabase } from '../lib/loadSupabase';
 import {
+  EMPTY_BOT_TRACK,
   type ExchangeRow,
   type PlayerRow,
   ROOM_COLUMNS,
   type RoomRow,
   botCallDelay,
+  botCallDone,
+  botCallTick,
   errorText,
   isNewerRoom,
   lobbyChatWiped,
@@ -103,9 +106,8 @@ let onVisible: (() => void) | null = null;
 let privateLoading = false;
 let privateDirty = false;
 let lastTimeoutFor: string | null = null;
-/** 봇 호출: 처음 본 version 과 그때 시각, 이미 부른 version */
-let botSeen = { key: '', at: 0, jitter: 0 };
-let botCalledFor: string | null = null;
+/** df-ai 호출 기록(지금 보는 version 하나) */
+let botTrack = EMPTY_BOT_TRACK;
 let shown = { seq: -1, count: 0 };
 let toastId = 0;
 let chatLoadedFor: string | null = null;
@@ -182,8 +184,7 @@ export const useMultiplayerStore = create<MpState>((set, get) => {
 
   function unsubscribe() {
     chatLoadedFor = null;
-    botSeen = { key: '', at: 0, jitter: 0 };
-    botCalledFor = null;
+    botTrack = EMPTY_BOT_TRACK;
     currentRoomId = null;
     if (pollTimer) clearInterval(pollTimer);
     pollTimer = null;
@@ -263,22 +264,26 @@ export const useMultiplayerStore = create<MpState>((set, get) => {
 
   /**
    * 봇이 할 일이 있으면 df-ai(Edge Function)를 부름. 방장이 먼저, 다른 회원은 늦게(방장 탭이 쉬거나 끊겼을 때).
-   * 한 브라우저는 version 마다 한 번. 여럿이 불러도 서버(df_bot_act)가 version 으로 한 번만 반영함. 모두 실패하면 마감 처리가 이어 감
+   * 한 브라우저는 version 마다 한 번(실패하면 몇 번 더). 여럿이 불러도 서버(df_bot_act)가 version 으로 한 번만 반영함.
+   * 모두 실패하면 마감 처리가 이어 감
    */
   function driveBot(room: RoomRow) {
     const key = `${room.id}:${room.version}`;
-    if (botSeen.key !== key) botSeen = { key, at: Date.now(), jitter: Math.floor(Math.random() * 600) };
-    if (botCalledFor === key) return;
     const delay = botCallDelay(room, get().players, get().myUserId);
-    if (delay === null || Date.now() - botSeen.at < delay + botSeen.jitter) return;
-    botCalledFor = key;
+    const { track, call } = botCallTick(botTrack, key, Date.now(), delay, Math.floor(Math.random() * 600));
+    botTrack = track;
+    if (!call) return;
     void (async () => {
+      let ok = false;
       try {
         const { supabase } = await loadSupabase();
-        await supabase.functions.invoke('df-ai', { body: { room_id: room.id } });
+        // invoke 는 HTTP 오류를 던지지 않고 error 로 돌려줌
+        const { error } = await supabase.functions.invoke('df-ai', { body: { room_id: room.id } });
+        ok = !error;
       } catch {
-        // 다른 회원의 호출이나 마감 처리가 이어 감
+        ok = false;
       }
+      botTrack = botCallDone(botTrack, key, ok, Date.now());
     })();
   }
 

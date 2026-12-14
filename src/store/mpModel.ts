@@ -160,3 +160,40 @@ export function botCallDelay(room: RoomRow, players: readonly PlayerRow[], myUse
   if (!pending) return null;
   return room.host_id === myUserId ? BOT_DELAY_HOST_MS : BOT_DELAY_BACKUP_MS;
 }
+
+/** 한 브라우저의 df-ai 호출 기록(지금 보는 version 하나) */
+export interface BotCallTrack {
+  /** 방 id 와 version */
+  key: string;
+  /** 이 key 를 처음 본 시각, 실패 뒤면 다시 기다리기 시작한 시각(ms) */
+  since: number;
+  jitter: number;
+  tries: number;
+  busy: boolean;
+  /** 성공했거나 그만 부름 */
+  done: boolean;
+}
+
+export const EMPTY_BOT_TRACK: BotCallTrack = { key: '', since: 0, jitter: 0, tries: 0, busy: false, done: false };
+/** 같은 version 에서 df-ai 를 부르는 최대 횟수(실패하면 다시 부름) */
+export const BOT_MAX_TRIES = 3;
+
+/** tick 마다 부를지 정함. key 가 바뀌면 새로 기다림. 부르면 busy */
+export function botCallTick(
+  t: BotCallTrack,
+  key: string,
+  now: number,
+  delay: number | null,
+  jitter: number,
+): { track: BotCallTrack; call: boolean } {
+  const track = t.key === key ? t : { key, since: now, jitter, tries: 0, busy: false, done: false };
+  if (delay === null || track.busy || track.done || now - track.since < delay + track.jitter) return { track, call: false };
+  return { track: { ...track, busy: true, tries: track.tries + 1 }, call: true };
+}
+
+/** 호출 결과. 성공이면 이 key 는 끝, 실패면 처음부터 다시 기다렸다가 부름(BOT_MAX_TRIES 까지). 옛 key 의 결과는 무시 */
+export function botCallDone(t: BotCallTrack, key: string, ok: boolean, now: number): BotCallTrack {
+  if (t.key !== key) return t;
+  if (ok || t.tries >= BOT_MAX_TRIES) return { ...t, busy: false, done: true };
+  return { ...t, busy: false, since: now };
+}

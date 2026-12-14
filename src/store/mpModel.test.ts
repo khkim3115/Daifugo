@@ -4,6 +4,11 @@ import { cards } from '../core/testkit';
 import {
   BOT_DELAY_BACKUP_MS,
   BOT_DELAY_HOST_MS,
+  BOT_MAX_TRIES,
+  type BotCallTrack,
+  EMPTY_BOT_TRACK,
+  botCallDone,
+  botCallTick,
   type PlayerRow,
   type RoomRow,
   botCallDelay,
@@ -149,5 +154,57 @@ describe('봇 차례 df-ai 호출 시점', () => {
   it('봇 RPC 오류 문구', () => {
     expect(errorText('bad level')).toBe('난이도 값이 올바르지 않습니다.');
     expect(errorText('not a bot')).toBe('AI 자리가 아닙니다.');
+  });
+});
+
+describe('df-ai 호출 기록 (version 마다)', () => {
+  const K = 'r1:5';
+  /** at 시각까지 0.1초마다 tick 해서 부른 횟수 */
+  const run = (t: BotCallTrack, key: string, from: number, to: number, delay: number | null) => {
+    let track = t;
+    let calls = 0;
+    for (let now = from; now <= to; now += 100) {
+      const r = botCallTick(track, key, now, delay, 50);
+      track = r.track;
+      if (r.call) calls++;
+    }
+    return { track, calls };
+  };
+
+  it('처음 본 version 은 지연과 흔들기 뒤 한 번 부르고, 부르는 중에는 다시 안 부름', () => {
+    const early = run(EMPTY_BOT_TRACK, K, 0, 900, 900);
+    expect(early.calls).toBe(0);
+    const due = run(early.track, K, 1000, 5000, 900);
+    expect(due.calls).toBe(1);
+  });
+
+  it('성공하면 같은 version 은 다시 안 부름', () => {
+    const { track } = run(EMPTY_BOT_TRACK, K, 0, 1000, 900);
+    const done = botCallDone(track, K, true, 1000);
+    expect(run(done, K, 1100, 20000, 900).calls).toBe(0);
+  });
+
+  it('실패하면 다시 기다렸다가 부르고, 모두 BOT_MAX_TRIES 번까지', () => {
+    let { track } = run(EMPTY_BOT_TRACK, K, 0, 1000, 900);
+    let calls = 1;
+    for (let now = 1100; now < 60000; now += 100) {
+      if (track.busy) track = botCallDone(track, K, false, now);
+      const r = botCallTick(track, K, now, 900, 50);
+      track = r.track;
+      if (r.call) calls++;
+    }
+    expect(calls).toBe(BOT_MAX_TRIES);
+  });
+
+  it('version 이 바뀌면 새로 기다리고, 옛 version 의 결과는 무시함', () => {
+    const { track } = run(EMPTY_BOT_TRACK, K, 0, 1000, 900);
+    const next = botCallTick(track, 'r1:6', 1100, 900, 50).track;
+    expect(next.key).toBe('r1:6');
+    expect(botCallDone(next, K, true, 1200)).toEqual(next);
+    expect(run(next, 'r1:6', 1200, 2100, 900).calls).toBe(1);
+  });
+
+  it('봇이 할 일이 없으면(지연 null) 부르지 않음', () => {
+    expect(run(EMPTY_BOT_TRACK, K, 0, 20000, null).calls).toBe(0);
   });
 });

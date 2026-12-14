@@ -7,7 +7,7 @@ import { type RoundState, applyAction, initRound, startRound } from '../core/rou
 import { DAIFUGO, DAIFUGO_ALL, EASY, type RuleConfig } from '../core/rules';
 import { cards } from '../core/testkit';
 import type { Difficulty } from './ai';
-import { botMove, botViewFromRound, moveToAction, stateFromBotView } from './botTurn';
+import { HARD_BUDGET_MS, botMove, botViewFromRound, moveToAction, stateFromBotView } from './botTurn';
 
 /** 무작위로 한 판을 두되 봇 자리는 view 로 고른 수를 진짜 판에 적용함(어긋나면 applyAction 이 예외) */
 function playWithBots(config: RuleConfig, n: number, prev: number[] | null, seed: number, levels: Difficulty[]): RoundState {
@@ -77,6 +77,16 @@ describe('봇 view', () => {
     const m = botMove(v, 1);
     expect(m.type).toBe('exchange');
     if (m.type === 'exchange') expect(m.cards).toHaveLength(2);
+  });
+
+  it('어려움 봇은 시간 예산을 두고 굴림(Edge Function CPU 한도)', () => {
+    const s = startRound({ config: DAIFUGO_ALL, n: 6, roundNo: 1, deck: shuffle(newDeck(), mulberry32(4)), firstSeat: 0, prevPlaces: null });
+    let calls = 0;
+    const now = () => 1000 * calls++;
+    const m = botMove(botViewFromRound(s, s.turn, 'hard', 1), 1, now);
+    expect(calls).toBe(2);
+    expect(HARD_BUDGET_MS).toBeLessThan(1000);
+    expect(() => applyAction(s, moveToAction(m, s.turn, s))).not.toThrow();
   });
 
   it('계단 수는 고른 가장 낮은 칸(low)을 실음', () => {
