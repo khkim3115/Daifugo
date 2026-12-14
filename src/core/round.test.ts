@@ -70,6 +70,18 @@ describe('5절 차례', () => {
     expect(() => applyPlay(t, 1, P('H4'))).toThrow(/illegal_play/);
   });
 
+  it('size, suits 를 꾸민 패는 거절', () => {
+    let s = round(EASY, ['D3 C5 D5 H5', 'H7 S7 HK', 'S4 S8 S9']);
+    s = applyPlay(s, 0, P('C5 D5 H5', 'group', EASY)).state;
+    const fake = { ...P('H7 S7', 'group', EASY), size: 3 };
+    expect(() => applyPlay(s, 1, fake)).toThrow(/illegal_play/);
+  });
+
+  it('지난 판 순위가 1~n 이 아니면 거절', () => {
+    expect(() => initRound(EASY, ['C3', 'C4', 'C5'].map(cards), 2, [1, 2, 4])).toThrow(/bad_players/);
+    expect(() => initRound(EASY, ['C3', 'C4', 'C5'].map(cards), 2, [1, 2])).toThrow(/bad_players/);
+  });
+
   it('다 낸 사람은 빠지고 다음 순위, 한 명이 남으면 판이 끝나고 꼴찌', () => {
     let s = round(EASY, ['D3', 'H4 H8', 'S5 S9']);
     s = run(s, ['p:D3']);
@@ -246,6 +258,16 @@ describe('7절 8 자르기', () => {
     let s = round(EASY, ['D3 C8 C9', 'H4 H10 HK', 'S4 S9 S10']);
     s = run(s, ['p:C8']);
     expect(s.floor?.rank).toBe(5);
+  });
+});
+
+describe('바로 정리되는 패의 효과', () => {
+  it('8 자르기 계단의 J 는 J 백을 걸지 않음', () => {
+    const cfg = makeConfig('daifugo', { jBack: true });
+    const s = round(cfg, ['D3 H8 H9 H10 HJ C4', 'H4 HK', 'S4 S9']);
+    const r = applyPlay(s, 0, P('H8 H9 H10 HJ', 'stair', cfg));
+    expect(r.state.jBack).toBe(false);
+    expect(r.events.map((e) => e.type)).toEqual(['play', 'clear']);
   });
 });
 

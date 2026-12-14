@@ -200,7 +200,14 @@ export function resolvePlay(
   return cands.reduce((best, p) => ((rev ? p.rank < best.rank : p.rank > best.rank) ? p : best));
 }
 
-/** 같은 패인지(모양, 카드, rank) */
+/** 같은 패인지(모양, 카드, rank, size, suits) */
 export function samePlay(a: Play, b: Play): boolean {
-  return a.kind === b.kind && a.rank === b.rank && a.cards.length === b.cards.length && a.cards.every((c, i) => c === b.cards[i]);
+  return (
+    a.kind === b.kind &&
+    a.rank === b.rank &&
+    a.size === b.size &&
+    a.suits === b.suits &&
+    a.cards.length === b.cards.length &&
+    a.cards.every((c, i) => c === b.cards[i])
+  );
 }

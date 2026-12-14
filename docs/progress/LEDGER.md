@@ -5,3 +5,4 @@
 ## 2026-12-14 업무 PC
 
 - ① 레포 골격 완료(#1). git init, 커밋 작성자는 GitHub noreply 주소(레포 로컬 설정). 공개 레포 khkim3115/Daifugo, 이슈 #1~#9 생성
+- ② core 규칙 엔진 완료(#2). src/core: cards(카드 번호 동결), rules(방 규칙 설정), play(패 모양, 이기기, 무늬 묶기, 스페이드 3), round(판 진행, 교환, 추가 룰, 시간 초과), session(계급, 점수), rng. 시험 94개(무작위 대국 불변식 포함). 리뷰 1회: 꾸민 Play 객체 거절, prevPlaces 검사, 바로 정리되는 패의 lock/J 백 이벤트 정리

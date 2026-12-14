@@ -221,6 +221,10 @@ export function initRound(
 ): RoundState {
   const n = hands.length;
   if (n < MIN_PLAYERS || n > MAX_PLAYERS) throw new RuleError('bad_players');
+  if (prevPlaces) {
+    const sorted = prevPlaces.slice().sort((a, b) => a - b);
+    if (sorted.length !== n || sorted.some((p, i) => p !== i + 1)) throw new RuleError('bad_players');
+  }
   const s: RoundState = {
     config,
     n,
@@ -299,8 +303,10 @@ export function applyPlay(state: RoundState, seat: number, play: Play): StepResu
   if (state.turn !== seat) throw new RuleError('not_your_turn');
   const hand = state.hands[seat];
   if (play.cards.length === 0 || play.cards.some((c) => !hand.includes(c))) throw new RuleError('not_in_hand');
-  const valid = interpretPlays(play.cards, play.kind, state.config).some((p) => samePlay(p, play));
-  if (!valid || !canBeat(play, state, state.config)) throw new RuleError('illegal_play');
+  // 넘겨받은 객체의 size, suits 를 믿지 않고 엔진이 다시 만든 패를 씀
+  const checked = interpretPlays(play.cards, play.kind, state.config).find((p) => samePlay(p, play));
+  if (!checked || !canBeat(checked, state, state.config)) throw new RuleError('illegal_play');
+  play = checked;
 
   const s = clone(state);
   const events: GameEvent[] = [{ type: 'play', seat, play }];
@@ -308,16 +314,20 @@ export function applyPlay(state: RoundState, seat: number, play: Play): StepResu
   const revBefore = s.revolution;
   const spade3 = isSpade3Counter(play, state, cfg);
   const eight = cfg.eightCut && hasRealRank(play, RANK_8);
+  // 바로 정리되는 패는 무늬 묶기, J 백을 걸지 않음(혁명은 판 끝까지 가므로 그대로 적용)
+  const clearsNow = spade3 || eight;
 
-  const lock = lockAfter(state, play, cfg);
-  if (lock !== null && state.lock === null) events.push({ type: 'lock', suits: lock });
-  s.lock = lock;
   s.hands[seat] = removeCards(s.hands[seat], play.cards);
+  if (!clearsNow) {
+    const lock = lockAfter(state, play, cfg);
+    if (lock !== null && state.lock === null) events.push({ type: 'lock', suits: lock });
+    s.lock = lock;
+  }
   if (cfg.revolution && play.kind === 'group' && play.size >= 4) {
     s.revolution = !s.revolution;
     events.push({ type: 'revolution', on: s.revolution });
   }
-  if (cfg.jBack && !s.jBack && hasRealRank(play, RANK_J)) {
+  if (!clearsNow && cfg.jBack && !s.jBack && hasRealRank(play, RANK_J)) {
     s.jBack = true;
     events.push({ type: 'jBack' });
   }
@@ -342,7 +352,7 @@ export function applyPlay(state: RoundState, seat: number, play: Play): StepResu
     if (maybeEndRound(s, events)) return { state: s, events };
   }
 
-  if (spade3 || eight) {
+  if (clearsNow) {
     clearFloor(s, leaderFrom(s, seat), spade3 ? 'spade3' : 'eight', events);
   } else if (allOthersPassed(s)) {
     clearFloor(s, leaderFrom(s, seat), 'pass', events);
