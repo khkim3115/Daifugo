@@ -1,0 +1,118 @@
+# CLAUDE.md
+
+이 파일은 이 저장소에서 일하는 Claude Code 를 위한 안내임.
+
+대부호(트럼프 52장과 조커 2장으로 3~6명이 하는 계급 카드놀이) 웹 게임. 점심시간에 4~6명이 각자 화면으로 15~20분 안에 하는 것이 목표.
+React 19, Vite 6, TypeScript, Zustand 프런트엔드, Supabase(Postgres, Realtime) 서버 권위 온라인, GitHub Pages 배포.
+코드 주석과 문서는 한국어로 씀(음슴체, 주석은 짧은 명사구나 '~함').
+
+- 규칙 정본: `docs/RULES.md`. 0절 방 규칙 표와 [구현 결정] 항목이 코드의 기준임. 규칙을 바꾸면 RULES.md 를 먼저 고침
+- 진행 기록: `docs/progress/PLAN.md`(이슈별 범위와 상태), `docs/progress/LEDGER.md`(세션별 장부). 두 PC(업무, 집)에서 이어 가므로 계획과 장부는 git 에서 빠지는 폴더(.superpowers 등)에 두지 않음
+- 같은 계열 레포: 요트다이스(YachtDice_Helper), 십이장기(TwelveJanggi), 스플렌더(splendor). 집 PC 에는 이 레포들이 없으므로 필요한 규칙과 절차는 이 파일과 docs 에 적어 둠
+
+## Commands
+
+```bash
+npm ci                       # 의존성 설치(lock 그대로)
+npm run dev                  # vite dev server, http://localhost:5173
+npm test                     # vitest run: 규칙 엔진, 스토어 계약, 표기 가드
+npm run test:watch
+npm run test:sql             # 서버 plpgsql 과 TS 엔진의 결과 대조(로컬 PGlite). `-- --deep` 은 깊은 모드
+npm run typecheck            # tsc --noEmit
+npm run build                # tsc --noEmit + vite build, dist/
+npm run preview              # 빌드 결과 서빙
+```
+
+단일 시험: `npx vitest run src/core/play.test.ts` (`-t "<이름>"` 으로 한 케이스만).
+
+## 절대 깨뜨리면 안 되는 것 (동결 계약)
+
+- **카드 번호는 동결 계약임**: `id = rank * 4 + suit` (0~51), 조커 52, 53 (`src/core/cards.ts`).
+  rank 0~12 = 3, 4, 5, 6, 7, 8, 9, 10, J, Q, K, A, 2 (보통 세기 순서). suit 0~3 = ♣ ♦ ♥ ♠.
+  ♦3 = 1, ♠3 = 3, 8 = 20~23 (rank 5), J = 32~35 (rank 8), 2 = 48~51 (rank 12).
+  TS 엔진, 화면, 서버 plpgsql, DB 의 smallint[] 가 모두 이 번호를 씀. 바꾸면 오류 없이 다른 게임이 됨
+- **자리 번호는 0부터, 화면의 자리 순서 = 차례 순서**. 서버 `df_room_players.seat` 와 엔진의 `seat` 가 같은 값
+- **패 하나는 한 모양** `Play { cards, kind, rank, size, suits }` (`src/core/play.ts`). kind 는 `single | group | stair`.
+  rank 는 낱장과 묶음이면 그 숫자, 계단이면 가장 낮은 칸, 조커만이면 `JOKER_RANK`(13). 클라이언트가 서버에 보내는 값은
+  `cards` 와 `kind`, 계단의 조커 위치가 여러 가지일 때만 `low` 임 (서버가 같은 함수로 다시 판정)
+- **규칙 코드는 `src/core` 한 곳에만 있음**. 화면, 스토어, AI 는 `legalPlays`, `applyPlay`, `applyPass` 등 core 함수만 부름.
+  서버 plpgsql(`supabase/schema.sql` 의 `df__` 내부 함수)은 같은 판정을 옮긴 것이고 `npm run test:sql` 이 둘을 대조함
+- **무작위는 규칙 함수 밖에서 정함**. 섞기(덱 순서)와 1장 더 받는 자리는 입력으로 받음. 교환에서 세기가 같은 카드 중 고르기는
+  손패 배열의 앞쪽(나눈 순서가 무작위)을 씀. 그래서 같은 덱과 같은 행동이면 TS 와 서버가 같은 결과를 냄
+- **`src/core` 에는 React, DOM import 가 없음**. `node` 환경 vitest 로 시험함
+- **표기**: 다른 상용 카드 게임 이름을 코드, 문서, 화면 어디에도 쓰지 않음 (`src/naming.test.ts` 가 막음)
+
+## Layering
+
+```
+src/core/      순수 규칙(UI, 네트워크 무관). 시험 1급 대상
+src/engine/    혼자 하기 AI (Web Worker)
+src/store/     Zustand 스토어. appStore(화면), soloStore(혼자 하기), multiplayerStore(온라인)
+src/ui/        React 컴포넌트(표현만, 상태는 스토어)
+src/lib/       supabase.ts(동적 import 전용), env.ts(설정 여부만), loadSupabase.ts
+supabase/      schema.sql(진실원본, 누적본), migrations/(적용본)
+scripts/       sql-parity.ts(로컬 PGlite 대조)
+docs/          RULES.md(규칙 정본), progress/(계획, 장부)
+```
+
+## 멀티플레이 (Supabase, 서버 권위)
+
+정적 프런트엔드는 게임 권위가 없음. 모든 변경은 `df_*` `SECURITY DEFINER` RPC 를 거치고, 클라이언트 직접 쓰기는 권한 회수와 RLS 로 막음.
+`supabase/schema.sql` 이 백엔드의 진실원본임.
+
+- **⚠️ 요트다이스, 십이장기, 나인 멘스 모리스와 Supabase 프로젝트를 공유함.** 이 프로젝트의 기본 ACL 은 새 테이블과 함수에
+  anon, authenticated 전 권한(TRUNCATE 포함)을 줌. 그래서 **`df_` 객체 이름을 하나씩 적어** revoke 한 뒤 필요한 것만 grant 함.
+  `on all ... in schema`, `alter default privileges`, `create extension`, 다른 게임 객체(`rooms`, `room_players`, `leaderboard`,
+  `feedback`, `room_status`, `nmm_*`, `tj_*`) 변경은 금지
+- **SQL 을 바꿀 때의 적용 절차** (십이장기 #4 에서 정한 절차를 그대로 따름)
+  1. 새 마이그레이션 `supabase/migrations/<version>_<name>.sql` 을 쓰고 `schema.sql` 누적본을 함께 고침
+  2. `npm run test:sql -- --deep` 로 로컬 대조(TS 엔진과 같은 결과인지, 마이그레이션 누적 = schema.sql 인지)
+  3. **적용 전에 SQL 전문을 사용자에게 보이고 승인받음** (MCP `apply_migration`, `execute_sql` 의 DDL 포함)
+  4. 적용 전에 df_ 밖 객체의 권한과 정의 스냅샷을 뜸 (아래 '스냅샷 쿼리')
+  5. 적용
+  6. 스냅샷이 그대로인지, df_ 권한 매트릭스가 허용 목록과 같은지 확인
+- 손패는 `df_hands` 에 따로 두고 본인만 select 하는 RLS 로 막음. 다른 사람은 방 행의 장수(`hand_counts`)만 봄
+- `multiplayerStore.ts` 는 쓰기를 RPC 로만 함. 읽기는 Realtime 구독과 회원 SELECT(RLS) 재조회, 끊긴 동안은 폴링
+- Supabase 클라이언트는 `lib/supabase` 를 **동적 import** 로만 불러옴(`lib/loadSupabase.ts` 의 약속 하나를 나눠 씀)
+- 동기화: 방 행 `version`(UPDATE 마다 +1)보다 낮은 스냅샷은 버림. Realtime DELETE 는 필터가 걸리지 않으므로 `payload.old.id` 가 내 방일 때만 처리
+- **공개 RPC 시그니처**(이름, 인자, 반환)는 옛 클라이언트와의 계약임. 인자는 기본값을 붙여 뒤에만 더함. 인자 목록을 바꿀 때는
+  마이그레이션에서 옛 시그니처를 `drop function` 한 뒤 새로 만들고 revoke, grant 를 다시 함(create or replace 는 오버로드를 하나 더 만듦)
+- 단위 시험(vitest)은 `.env*` 를 읽지 않음(`vitest.config.ts` 의 `envDir`, `src/lib/env.test.ts`)
+- `service_role` 키는 쓰지 않음
+
+### .env.local 만들기 (커밋하지 않음)
+
+```
+VITE_SUPABASE_URL=<프로젝트 URL>
+VITE_SUPABASE_ANON_KEY=<publishable(anon) 키>
+```
+
+값은 Supabase MCP 의 `get_project_url`, `get_publishable_keys`(공유 프로젝트) 또는 Supabase 대시보드 Settings > API 에서 가져옴.
+문서와 커밋에는 값을 적지 않음. 배포용 값은 GitHub repo Variables `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` 에 있음.
+
+### 스냅샷 쿼리 (df_ 밖 객체)
+
+적용 전후로 같은 결과인지 비교함. 결과는 파일로 남기지 않고 대화에서만 비교함(공유 프로젝트의 다른 게임 구조가 레포에 남지 않게).
+
+```sql
+select c.relname, c.relkind, c.relacl::text
+from pg_class c join pg_namespace n on n.oid = c.relnamespace
+where n.nspname = 'public' and c.relname not like 'df\_%' order by 1;
+
+select p.proname, pg_get_function_identity_arguments(p.oid), p.proacl::text, md5(pg_get_functiondef(p.oid))
+from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+where n.nspname = 'public' and p.proname not like 'df\_%' order by 1, 2;
+```
+
+## 배포, CI
+
+- `main` push 마다 `.github/workflows/deploy.yml` 이 GitHub Pages 로 배포함(Node 24). repo Variables 가 비어 있으면 빌드가 멈춤
+- 작업 브랜치 push 와 PR 마다 `.github/workflows/ci.yml` 이 typecheck, test, build 를 돌림 (③ 뒤로는 test:sql 도)
+
+## 브랜치와 커밋
+
+- 이슈 1개 = 브랜치 1개 `<type>/<이슈>-<슬러그>` (예: `feat/2-core-engine`). 단계마다 커밋하고 push
+- 커밋: `<type>(<scope>): <대상 + 내용 + 추가/수정> (#이슈)` 예: `feat(core): 패 모양 판정 추가 (#2)`. scope 예: core, mp, ui, sql, ci, docs
+- 이슈가 끝나면 main 으로 squash 머지(`git merge --squash`), 커밋 끝에 `Closes #n`. 작업 브랜치는 원격에 남겨 단계 커밋을 보존함
+- 커밋 작성자는 이 레포 로컬 설정의 GitHub noreply 주소. 새 PC 에서 clone 하면 `git config user.name khkim3115`,
+  `git config user.email 111841405+khkim3115@users.noreply.github.com` 을 먼저 함 (전역 설정은 회사 메일이라 그대로 두지 않음)

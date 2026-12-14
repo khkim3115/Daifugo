@@ -1,0 +1,16 @@
+:root {
+  color-scheme: dark;
+  --bg: #0f1f17;
+  --fg: #eef2ec;
+  font-family: system-ui, -apple-system, 'Segoe UI', 'Noto Sans KR', sans-serif;
+  background: var(--bg);
+  color: var(--fg);
+}
+body {
+  margin: 0;
+}
+.page {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 16px;
+}

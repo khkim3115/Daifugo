@@ -1,0 +1,31 @@
+name: CI
+
+# PR(대상 main)과 작업 브랜치 push 마다 타입 검사, 시험, 빌드. 배포는 main push 때 deploy.yml 이 따로 함
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches-ignore: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      # Supabase 값 없이 빌드함(온라인이 꺼진 번들). 배포용 값 확인은 deploy.yml 몫
+      - run: npm run build

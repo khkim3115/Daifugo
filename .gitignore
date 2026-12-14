@@ -1,0 +1,15 @@
+node_modules
+dist
+dist-ssr
+dist-tray
+desktop/smoke-out
+.electron-cache
+*.local
+.env
+.DS_Store
+.vscode/*
+!.vscode/extensions.json
+
+# Claude Code 로컬 툴링 설정
+.claude/
+.superpowers/
