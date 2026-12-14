@@ -2,6 +2,16 @@
 
 세션마다 한 절. 무엇을 했고, 어디서 멈췄고, 다음에 무엇을 할지 적음. 최신이 위.
 
+## 2026-12-14 업무 PC (⑧ 보드게임 허브 등록)
+
+- 허브 레포는 `khkim3115/khkim3115.github.io` 임을 확인(지시서의 `D:\project\khkim3115` 는 프로필 README 레포). `D:\project\khkim3115.github.io` 에 clone, 로컬 git 설정(noreply 작성자, gh 자격 증명)
+- 허브 이슈 #13, PR #14(squash 머지 ac9b20f): `games.ts` 끝에 daifugo 카드(live, 태그 '솔로 AI', '온라인 멀티'), `public/games/daifugo.svg`(게임 레포 `public/icon.svg` 와 blob 동일 55a9857), README 와 `theme.ts` 주석 접두사 목록에 `df_`. 항목만 넣어 아이콘 시험 2개 실패를 본 뒤 아이콘 복사, typecheck, test 25개, build 통과
+- 허브 preview 확인: 다크, 라이트, 2열(다섯 카드 236x456)과 1열(375px, 가로 넘침 없음). 배포(Pages run 성공) 뒤 https://khkim3115.github.io/ 에서 카드, 아이콘, 소개, 태그 확인, 플레이가 같은 탭으로 /Daifugo/ 로 감, 콘솔 오류 없음. 배포본 아이콘 blob 도 같음
+- Daifugo feat/8-hub-link: 홈 제목 위 '← 보드게임 모음' 링크(`src/lib/display.ts` 의 HUB_URL, isStandalone 시험 5개, `useStandalone` 훅). 설치한 앱에서는 숨김. 홈에만 둠(판 도중 이탈 방지)
+- 리뷰 1회(code-review medium, 브랜치 전체): 확정 버그 없음. 고친 것: 방 만들기와 참가 요청 중에는 링크를 막음(aria-disabled). 설치한 앱에서 숨는지는 시험으로만 확인함(이 브라우저에서 display-mode 를 바꿔 볼 수 없음)
+- main squash 머지(Pages 배포), 사용자 확인 뒤 이슈 #8 닫음
+- 다음: ⑨ 트레이 앱(Electron, desktop/). 트레이 앱을 내면 허브 카드 tags 에 '트레이 앱' 추가
+
 ## 2026-12-14 업무 PC (⑥ 온라인 AI 자리)
 
 - 설계 승인 뒤 feat/6-online-ai 에서 구현: 봇 view 변환과 수 고르기(src/engine/botTurn.ts), df-ai 처리기와 진입점(botHandler.ts, supabase/functions/df-ai), 마이그레이션 3(`20261214150000_df_bots`: bot_level, df_add_bot, df_remove_bot, df_bot_view, df_bot_act, 사람만 세는 df_leave_room, df_send_chat advisory lock), 대기실 AI 추가와 빼기, 봇 차례 df-ai 호출, 자리 AI 표시
