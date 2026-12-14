@@ -9,15 +9,15 @@
 |---|---|---|---|
 | ① | #1 | 레포 골격: Vite, React, TS, Zustand, vitest, CI, CLAUDE.md, 표기 가드 | 완료 |
 | ② | #2 | src/core 규칙 엔진: 두 방 규칙, 7절 추가 룰 전부, 세션 점수 | 완료 |
-| ③ | #3 | Supabase: df_ 테이블, SECURITY DEFINER RPC, 손패 RLS, plpgsql 규칙, PGlite 대조 | 서버 적용, 머지 전 (feat/3-supabase) |
-| ④ | #4 | 온라인 화면: 홈, 대기실, 게임, 교환, 판 결과, 세션 결과, 방 규칙 표시 | 구현, 실서버 시험 통과, 머지 전 (feat/4-online-ui) |
-| ⑤ | #5 | GitHub Pages 배포 (deploy.yml, repo Variables, Pages 설정) | 설정 완료(2026-12-14), main 배포 확인. 나머지 이슈 머지 뒤 다시 확인 |
-| ⑥ | #6 | 혼자 하기: 사람 1명과 AI 2~5명, Web Worker. 온라인 빈자리 AI 는 설계안을 보이고 물음 | 혼자 하기 구현 (feat/6-solo). 온라인 AI 자리 남음 |
-| ⑦ | #7 | 채팅 (df_chat 테이블, df_send_chat RPC) | 서버 적용, 머지 전 (feat/7-chat) |
-| ⑧ | #8 | PWA, 보드게임 허브 등록 (허브 레포 khkim3115) | PWA 구현 (feat/8-pwa). 허브 등록 남음 |
+| ③ | #3 | Supabase: df_ 테이블, SECURITY DEFINER RPC, 손패 RLS, plpgsql 규칙, PGlite 대조 | 완료 (서버 적용, main 머지) |
+| ④ | #4 | 온라인 화면: 홈, 대기실, 게임, 교환, 판 결과, 세션 결과, 방 규칙 표시 | 완료 (실서버 시험 통과, main 머지) |
+| ⑤ | #5 | GitHub Pages 배포 (deploy.yml, repo Variables, Pages 설정) | 설정 완료(2026-12-14). 전체 머지 뒤 배포본 확인 중 |
+| ⑥ | #6 | 혼자 하기: 사람 1명과 AI 2~5명, Web Worker. 온라인 빈자리 AI 는 설계안을 보이고 물음 | 진행: 혼자 하기 main 머지. 온라인 AI 자리(df-ai) 남음 |
+| ⑦ | #7 | 채팅 (df_chat 테이블, df_send_chat RPC) | 완료 (서버 적용, main 머지) |
+| ⑧ | #8 | PWA, 보드게임 허브 등록 (허브 레포 khkim3115) | 진행: PWA main 머지. 허브 등록 남음 |
 | ⑨ | #9 | 트레이 앱 (Electron, desktop/) | 대기 |
 
-작업 브랜치는 main, feat/3-supabase, feat/4-online-ui, feat/6-solo, feat/8-pwa, feat/7-chat 순으로 앞 브랜치 위에 쌓여 있음. 머지도 이 순서로 함
+2026-12-14 ③④⑥⑧⑦ 을 이 순서로 main 에 squash 머지함(⑥, ⑧ 은 남은 일이 있어 이슈를 열어 둠). 작업 브랜치는 원격에 남김
 
 ## 결정 기록
 

@@ -130,7 +130,8 @@ union all select 'publication', count(*), md5(string_agg(x, '|' order by x)) fro
 
 - 이슈 1개 = 브랜치 1개 `<type>/<이슈>-<슬러그>` (예: `feat/2-core-engine`). 단계마다 커밋하고 push
 - 커밋: `<type>(<scope>): <대상 + 내용 + 추가/수정> (#이슈)` 예: `feat(core): 패 모양 판정 추가 (#2)`. scope 예: core, mp, ui, sql, ci, docs
-- 이슈가 끝나면 main 으로 squash 머지(`git merge --squash`), 커밋 끝에 `Closes #n`. 작업 브랜치는 원격에 남겨 단계 커밋을 보존함
+- 이슈가 끝나면 main 으로 squash 머지(`git merge --squash`), 커밋 끝에 `Closes #n`(남은 일이 있으면 `Refs #n`). 작업 브랜치는 원격에 남겨 단계 커밋을 보존함
+- 앞 브랜치 위에 쌓은 브랜치를 차례로 squash 할 때 충돌이 나면 `git reset --merge` 뒤 `git read-tree -u --reset <브랜치>` 로 그 브랜치 끝 트리를 그대로 커밋함(앞 단계가 이미 들어가 있으므로 squash 결과와 같음). 커밋 뒤 `git diff --quiet HEAD <브랜치>` 로 확인
 - 커밋 작성자는 이 레포 로컬 설정의 GitHub noreply 주소. 새 PC 에서 clone 하면 `git config user.name khkim3115`,
   `git config user.email 111841405+khkim3115@users.noreply.github.com` 을 먼저 함 (전역 설정은 회사 메일이라 그대로 두지 않음)
 - push 인증: 업무 PC 의 Windows 자격 증명에는 다른 GitHub 계정이 저장돼 있어 그대로 push 하면 403 이 남. 이 레포만
