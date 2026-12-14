@@ -37,10 +37,10 @@
   2. ~~손 확인~~ 끝남. 이 PC 에 `.env.local`(publishable 키, 커밋 안 함)을 만들고 `npm run build:tray` 뒤 개발 실행. 사용자가 혼자 하기 한 판, 온라인 AI 방 한 판(방장 1명과 AI). 서버 로그(23:06~23:16 KST): df-ai 호출 230건이 모두 Electron 에서 옴, POST 200 169건(평균 127ms, 최대 503ms), OPTIONS 204 61건, 함수 오류 로그 없음. API 요청도 200, 204 와 Realtime 101 뿐
   3. 트레이 아이콘 더블클릭: 온라인 한 판 때 함께 부탁했고 사용자가 따로 이상을 말하지 않음
   4. ~~브랜치 전체 리뷰~~ 끝남. 아래 '최종 리뷰 수정' 줄
-  5. main squash 머지와 Pages 배포 확인(웹 홈 동작 그대로)
-  6. #9 닫기 여부(남은 일이 있으면 `Refs #9`)
+  5. ~~main squash 머지~~ 끝남(사용자 승인 뒤). b84c464, 트리가 브랜치 끝(153704a)과 같음. 브랜치 마지막 CI(check, tray-smoke) 성공, Pages 배포 run 49312366050 성공. 배포본 홈 HTML, JS, CSS, sw.js, 매니페스트 200, 웹 번들에 트레이 코드 없음, `tray.html` 404. 이 PC 에서 다시 빌드한 웹 번들 이름이 배포본과 같음
+  6. ~~#9 닫기~~ 끝남(사용자 승인 뒤, 커밋의 `Closes #9` 로 닫힘). SDD 작업 폴더(`.superpowers/sdd/2026-12-14-tray-app/`) 지움. 작업 브랜치는 원격에 남김
 - 최종 리뷰 수정(한 커밋 `fix(desktop): 최종 리뷰 지적(...)`): 트레이 더블클릭이 창을 연 채 둠(`windowPolicy.cjs` trayClickAction 의 500ms, trayDoubleClickAction), 작은 화면에서 최소 크기로 배치하고 위쪽 가장자리를 작업영역 안에 둠(`position.cjs`), 탐색 가드를 will-frame-navigate 하나로(허용 탐색 중복 기록 없앰), `src/tray/main.tsx` 의 스모크 판정을 `?smoke` 정확 비교로, 런처의 taskkill 안내 글, 스모크 정리(위 해결 표시). typecheck, vitest 40 파일 402개, build, build:tray, 스모크 16/16 verdict ok
-- 다음: 위 확인 지점, 그 뒤 ⑩ 트레이 앱 배포(#10)
+- 다음: ⑩ 트레이 앱 배포. 이슈 #10 은 사용자 확인 뒤 만듦. 트레이 앱을 공개하면 허브 카드 tags 에 '트레이 앱' 추가(허브 레포 수정은 사용자 확인 뒤)
 
 ## 2026-12-14 업무 PC (⑨ 트레이 앱, 진행 중)
 
