@@ -55,8 +55,8 @@ export async function handleBotRequest(input: { roomId: unknown; auth: string | 
   }
 }
 
-/** 브라우저에서 부를 수 있는 주소(배포본, vite dev, vite preview) */
-export const ALLOWED_ORIGINS = ['https://khkim3115.github.io', 'http://localhost:5173', 'http://localhost:4173'];
+/** 브라우저에서 부를 수 있는 주소(배포본, vite dev, vite preview, 트레이 앱) */
+export const ALLOWED_ORIGINS = ['https://khkim3115.github.io', 'http://localhost:5173', 'http://localhost:4173', 'app://daifugo'];
 
 // supabase-js 가 보내는 헤더(@supabase/supabase-js/cors 의 SUPABASE_HEADERS 와 같게 둠)
 const ALLOWED_HEADERS = 'authorization, x-client-info, apikey, content-type, x-retry-count, traceparent, tracestate, baggage';

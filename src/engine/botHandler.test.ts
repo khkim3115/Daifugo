@@ -98,6 +98,14 @@ describe('CORS', () => {
     }
   });
 
+  it('트레이 앱 출처에 CORS 헤더를 줌', () => {
+    expect(corsHeaders('app://daifugo')['Access-Control-Allow-Origin']).toBe('app://daifugo');
+  });
+
+  it('다른 app:// 출처는 안 줌', () => {
+    expect(corsHeaders('app://other')['Access-Control-Allow-Origin']).toBeUndefined();
+  });
+
   it('supabase-js 가 보내는 헤더를 허용', () => {
     const allow = corsHeaders('https://khkim3115.github.io')['Access-Control-Allow-Headers'];
     for (const h of ['authorization', 'x-client-info', 'apikey', 'content-type']) expect(allow).toContain(h);
