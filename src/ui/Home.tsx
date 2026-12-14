@@ -28,7 +28,15 @@ export function Home({ onSolo }: { onSolo?: () => void }) {
     <main className="page home">
       {/* 홈에만 둠. 판 도중에 누르면 확인 없이 방을 떠나게 되므로 대기실, 게임 화면에는 두지 않음 */}
       {!standalone && (
-        <a className="hub-link" href={HUB_URL}>
+        // 방 만들기, 참가 요청 중에는 막음(떠난 뒤 서버에 빈 자리가 남지 않게)
+        <a
+          className="hub-link"
+          href={HUB_URL}
+          aria-disabled={busy || undefined}
+          onClick={(e) => {
+            if (busy) e.preventDefault();
+          }}
+        >
           <span aria-hidden="true">← </span>보드게임 모음
         </a>
       )}
