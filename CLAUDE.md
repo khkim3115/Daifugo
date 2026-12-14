@@ -23,6 +23,10 @@ npm run build:ai             # Edge Function df-ai 를 한 파일로 묶음(supa
 npm run typecheck            # tsc --noEmit
 npm run build                # tsc --noEmit + vite build, dist/
 npm run preview              # 빌드 결과 서빙
+npm run build:tray           # 트레이 앱 렌더러 번들(vite.tray.config.ts). dist-tray/ 와 tray-build.json(git 제외)
+npm --prefix desktop ci      # 트레이 앱 셸 의존성(Electron). 바이너리는 따로 node desktop/node_modules/electron/install.js
+npm --prefix desktop start   # 트레이 앱 개발 실행(build:tray 먼저). userData 는 %APPDATA%/Daifugo-dev
+npm --prefix desktop run smoke  # 트레이 앱 스모크(필수 검사 16개, 임시 프로필). 시간 제한은 -- --timeout=<10~90>
 ```
 
 단일 시험: `npx vitest run src/core/play.test.ts` (`-t "<이름>"` 으로 한 케이스만).
@@ -43,6 +47,10 @@ npm run preview              # 빌드 결과 서빙
   손패 배열의 앞쪽(나눈 순서가 무작위)을 씀. 그래서 같은 덱과 같은 행동이면 TS 와 서버가 같은 결과를 냄
 - **`src/core` 에는 React, DOM import 가 없음**. `node` 환경 vitest 로 시험함
 - **표기**: 다른 상용 카드 게임 이름을 코드, 문서, 화면 어디에도 쓰지 않음 (`src/naming.test.ts` 가 막음)
+- **트레이 앱 출처 `app://daifugo`(진입 `tray.html`)와 appId `com.khkim.daifugo` 는 동결 계약임**. localStorage(닉네임, 지난 방 코드)와
+  Supabase 익명 세션이 이 출처에 묶여 바꾸면 설치한 사람의 저장값과 세션이 사라짐. appId 는 Windows AUMID 이고 로그인 항목, 업데이트, 알림 묶음이 씀.
+  값은 `desktop/lib/appProtocol.cjs` 의 APP_ORIGIN, `desktop/lib/autostart.cjs` 의 AUTOSTART_NAME 한 곳씩이고 df-ai `ALLOWED_ORIGINS` 에도 출처가 있음.
+  트레이 앱은 화면 번들을 앱 안에 담아 웹 배포가 닿지 않으므로 공개 RPC 시그니처 계약('멀티플레이')이 설치본에도 적용됨
 
 ## Layering
 
@@ -52,8 +60,11 @@ src/engine/    혼자 하기 AI (Web Worker), 온라인 봇 한 수(botTurn, bot
 src/store/     Zustand 스토어. appStore(화면), soloStore(혼자 하기), multiplayerStore(온라인)
 src/ui/        React 컴포넌트(표현만, 상태는 스토어)
 src/lib/       supabase.ts(동적 import 전용), env.ts(설정 여부만), loadSupabase.ts
+src/tray/      트레이 앱 화면(TrayApp, 제목 줄, Esc 숨김, 판 진행 중 신호, 스모크 AI 훅). 진입은 루트 tray.html
 supabase/      schema.sql(진실원본, 누적본), migrations/(적용본), functions/df-ai(Edge Function 진입점)
-scripts/       sql-parity.ts(로컬 PGlite 대조)
+scripts/       sql-parity.ts(로컬 PGlite 대조), trayBuild.ts(트레이 CSP, tray-build.json, 웹과 트레이 빌드 가드)
+desktop/       트레이 앱 Electron 셸. main.js, preload.js, lib/(순수 모듈과 시험, electron 금지),
+               smoke/(앱 안 스모크 실행기), scripts/(스모크 런처). 자세한 것은 desktop/README.md
 docs/          RULES.md(규칙 정본), progress/(계획, 장부)
 ```
 
@@ -131,10 +142,43 @@ union all select 'publication', count(*), md5(string_agg(x, '|' order by x)) fro
 
 - Supabase 프로젝트: 공유 프로젝트 이름은 `yacht-dice` (MCP `list_projects` 로 id 확인). 값은 문서에 적지 않음
 
+## 트레이 앱 (Electron, ⑨)
+
+웹과 같은 화면을 트레이 빌드(`dist-tray/`)로 묶고 Electron 셸(`desktop/`)이 `app://daifugo/tray.html` 로 엶. 설계는
+`docs/superpowers/specs/2026-12-14-tray-app-design.md`, 조작법, 스모크 표, 문제 해결은 `desktop/README.md`. Windows 에서만 실행해 봄.
+
+- **보안 기본선**(풀지 않음. 스모크와 `desktop/lib` 시험이 지킴)
+  - webPreferences 는 정확히 `{ preload, contextIsolation: true, sandbox: true, nodeIntegration: false }` 이고 `desktop/lib/windowPrefs.cjs` 한 곳에서만 만듦
+  - `app.enableSandbox()` 를 단일 인스턴스 잠금보다 먼저 부름(모든 렌더러가 sandbox 로 뜸)
+  - app:// 스킴 특권은 `{ standard, secure, supportFetchAPI }` 셋뿐(서비스 워커 특권 없음)
+  - app:// 처리기는 시작 때 만든 파일 색인에 있는 파일만 내줌. 호스트 `daifugo` 만, GET, HEAD 만(그 밖 405), 루트 밖과 `tray-build.json` 은 404
+  - 응답마다 `X-Content-Type-Options: nosniff`, 200 에 CSP 헤더(meta 판에 `frame-ancestors 'none'` 을 더한 값)
+  - CSP 는 빌드가 만들어 `tray.html` meta 와 `tray-build.json` 에 같은 값으로 넣음. main 은 `tray-build.json` 이 없거나 틀리면 창을 만들지 않고 끝냄(fail-closed)
+  - preload 노출은 얼린 `window.dfDesktop` 다섯 키(getAppInfo, hide, onPinned, setInGame, setPinned)뿐. ipcRenderer 는 노출하지 않음
+  - IPC 는 `createGuardedIpc` 로만 받고 트레이 창 메인 프레임(`app://daifugo/`)에서 온 것만 믿음. 값은 main 이 검증함
+  - 창 안 탐색은 `app://daifugo/` 안만, 새 창과 webview 거부, 허용 목록(https `khkim3115.github.io`, `github.com/khkim3115/Daifugo`)만 시스템 브라우저로 엶
+  - 권한은 app:// 의 `clipboard-sanitized-write` 하나만 허락(대기실 초대코드 복사). 장치 권한 거부, 다운로드 막음, 클라이언트 인증서 안 고름
+- **빌드 가드 두 방향**(`scripts/trayBuild.ts`, 워커 하위 빌드에도 걺)
+  - 트레이 빌드에 웹 전용 모듈(`src/main.tsx`, `src/ui/App.tsx`, `src/ui/PwaStatus.tsx`, `src/ui/InstallButton.tsx`, PWA 가상 모듈)이 들어오면 실패
+  - 웹 빌드에 `tray.html`, `src/tray/**` 가 들어오면 실패
+  - 웹에만 있는 것은 웹 `App` 이 더함(공용 `Screens` 에 허브 링크와 설치 버튼 자리를 넘기고 옆에 `PwaStatus` 를 둠). 트레이 쪽은 import 하지 않음
+- **`desktop/lib/*.cjs` 는 electron 을 import, require 하지 않음**. Electron 값은 main.js 가 인자로 넘김. 루트 `npm test` 가 `desktop/node_modules` 없이
+  돌아야 함(CI check 잡이 desktop 의존성 없이 돌림). 판정은 lib 순수 함수와 시험에 두고 main.js 는 잇기만 함. main.js 배선은 `desktop/lib/mainSource.test.ts` 가 소스 글자로 지킴
+- **스모크**: 루트에서 `npm run build:tray` 뒤 `npm --prefix desktop run smoke`. 실행마다 새 임시 프로필(`%TEMP%/df-smoke-<nonce>`)로 실제 앱을 띄워
+  필수 검사 16개(`desktop/lib/smokeResult.cjs` 의 REQUIRED_CHECKS)를 봄. 이 PC 의 로그인 항목을 바꾸지 않고 임시 폴더를 남기지 않음
+  - 검사 중 2~4초는 OS 포커스를 씀(클립보드 쓰기, 트레이 클릭). 그동안 다른 창을 누르면 실패할 수 있음
+  - permissions 검사는 클립보드에 표지를 쓴 뒤 원래 내용을 되돌림. 되돌리는 형식은 글, HTML, RTF, PNG 뿐이고 검사 도중 앱이 죽으면 되돌리지 못함.
+    손으로 클립보드 실험을 할 때는 원래 클립보드를 먼저 따로 저장해 둠
+- **설치**는 `npm --prefix desktop ci` 만 씀. `--prefix` 와 인자 없는 `install` 조합은 쓰지 않음(Windows npm 이 저장소 루트로 가는 링크를 만듦)
+- **끄기는 PID 로만 함**: `taskkill /PID <pid> /T /F`(Git Bash 에서는 `//PID <pid> //T //F`). 이미지 이름(`electron.exe`)으로 끄면 같은 이름의 다른 Electron 실행까지 꺼짐.
+  PID 찾는 법은 `desktop/README.md` '문제 해결'
+- df-ai `ALLOWED_ORIGINS`(`src/engine/botHandler.ts`)에 `app://daifugo` 가 있음. 이 값이 든 판이 배포돼 있어야 트레이 앱의 봇 차례 호출이 CORS 를 지남
+
 ## 배포, CI
 
 - `main` push 마다 `.github/workflows/deploy.yml` 이 GitHub Pages 로 배포함(Node 24). repo Variables 가 비어 있으면 빌드가 멈춤
-- 작업 브랜치 push 와 PR 마다 `.github/workflows/ci.yml` 이 typecheck, test, test:sql, build, build:ai 를 돌림
+- 작업 브랜치 push 와 PR 마다 `.github/workflows/ci.yml` 이 돎. check 잡(ubuntu)은 typecheck, test, test:sql, build, build:ai, build:tray,
+  tray-smoke 잡(windows-latest)은 `.invalid` 가짜 Supabase 값(그 단계 env 에만 둠)으로 트레이 빌드 뒤 스모크를 돌리고 `smoke-out` 을 아티팩트로 올림
 
 ## 브랜치와 커밋
 

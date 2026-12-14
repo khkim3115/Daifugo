@@ -116,11 +116,11 @@
 | 검사 | 확인하는 것 |
 |---|---|
 | `boot` | 진입 URL, `#root` 렌더, 제목 줄의 '대부호' 와 버전, 홈 화면(허브 링크, 설치 버튼이 없음) |
-| `webPreferences` | 실제 창의 값이 격리 네 키와 같고 기본값 키가 안전한 값 |
+| `webPreferences` | 실제 창의 값이 격리 세 키(contextIsolation, sandbox, nodeIntegration)와 같고 기본값 키가 안전한 값. preload 는 `getLastWebPreferences()` 가 돌려주지 않아 보지 않음(구현 때 잼) |
 | `sandboxEffective` | preload 가 본 `process.sandboxed`, `contextIsolated`, 페이지에 `require`, `process` 없음 |
 | `bridge` | `window.dfDesktop` 키가 계약 목록과 같음 |
 | `cspMeta`, `cspHeader` | meta 가 하나이고 `tray-build.json` 과 같음. `tray.html` 과 AI 워커 응답의 CSP 헤더, nosniff |
-| `protocol` | 루트 밖 탈출(인코딩 변형 포함), 없는 파일, `tray-build.json`, 다른 호스트 → 404, POST → 405 |
+| `protocol` | 루트 밖 탈출(인코딩 변형 포함), 없는 파일, `tray-build.json`, 다른 호스트 → 404, POST → 405. `..`, `%2e%2e` 세그먼트는 Chromium 이 처리기에 닿기 전에 접으므로(구현 때 잼) 처리기의 거부는 접히지 않는 `..%2f`, `%5c` 꼴로 보고 나머지는 `appProtocol.test.ts` 가 봄 |
 | `ai` | AI 모듈 워커가 답했고(메인 스레드 폴백이 아님) 낸 행동이 그 판에서 합법 |
 | `navigation` | 앱 밖 탐색, `window.open` 이 막히고 허용 목록 주소만 열기 기록 1번(스모크는 열지 않고 기록) |
 | `permissions` | 클립보드 쓰기만 허락, 알림과 위치 거부 |

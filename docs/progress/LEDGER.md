@@ -2,6 +2,44 @@
 
 세션마다 한 절. 무엇을 했고, 어디서 멈췄고, 다음에 무엇을 할지 적음. 최신이 위.
 
+## 2026-12-14 집 PC (⑨ 트레이 앱, 이어서)
+
+- 집 PC 준비: clone, 로컬 git 설정(CLAUDE.md '브랜치와 커밋'), `npm ci`, `npm --prefix desktop ci`, `node desktop/node_modules/electron/install.js`. 시작 때 typecheck 통과, vitest 36 파일 329개 통과. 이 PC 에는 `.env.local` 이 없음
+- 업무 PC 의 에이전트 장부(`.superpowers/sdd/`)는 git 밖이라 이 PC 에 없음. Task 9 구현 보고도 잃어 아래 업무 PC 절의 주장으로 대신함. 9~13단계의 판단과 남긴 것은 이 절에 옮겨 적음
+- 끝난 단계(브랜치 feat/9-tray-app)
+  - 9 검토(7de2f3c..ab35509): 넘기기로 한 4건(405 Allow, 설정 쓰기 실패 로그, 크기 변경 따로 저장, df-pinned 다시 보냄) 모두 있음. 고친 것: 렌더러가 죽으면 판 진행 중 값을 비우고 다시 읽음(10초 안의 반복은 막음), 메인 프레임 문서 전환 때 판 진행 중 값 비움(a29010c)
+  - 10 스모크(8d90e6a): 필수 검사 16개, 런처 `desktop/scripts/smoke.cjs`, 판정 `desktop/lib/smokeResult.cjs`, 실행마다 새 임시 프로필. 값 없는 빌드와 `.invalid` 빌드 둘 다 16/16. 검토 지적으로 클립보드 되돌리기 추가(631165b)
+  - 11 df-ai 허용 출처에 `app://daifugo` 추가(c54d480, 시험 390개). `npm run build:ai` 의 `dist/index.js`(22.5 KiB) sha256 5a8a880ef04988d15842d5c71c9485360e86d176d2cd7cc18f22f3e59badfd94. **배포 안 함**(사용자 승인 대기). 배포 전에는 트레이 앱의 봇 차례 df-ai 호출이 CORS 로 실패하고 시간 초과 처리로 이어 감
+  - 12 CI(7730d26): check 잡에 build:tray, 새 tray-smoke 잡(windows-latest, `.invalid` 가짜 값 빌드, Electron 캐시, smoke-out 아티팩트). 첫 실행 run 49288404685: check 성공, tray-smoke 성공, 스모크 16/16, 앱 안 3072ms, 전체 4436ms, 클립보드 되돌림 true, Electron 캐시 저장
+  - 13 문서: CLAUDE.md(Commands, Layering, 동결 계약에 출처와 appId, '트레이 앱' 절, CI 줄), `desktop/README.md` 새로 씀, 설계 6절 표 두 줄(webPreferences, protocol 의 잰 값), PLAN, 이 절
+- 전체 확인(13단계, 이 PC, `.env.local` 이 없어 Supabase 값 없는 빌드): `npm run typecheck && npm test && npm run build && npm run build:tray && npm --prefix desktop run smoke` 모두 통과. vitest 40 파일 390개, 스모크 16/16 verdict ok(앱 안 1914ms, 전체 2358ms, Electron 45.7.0, Chrome 156). 실행 뒤 작업 트리에는 문서 변경만 남음
+- 판단(계획과 다르게 정한 것, 잰 것)
+  - Task 10 Step 6 음성 확인: 계획은 `sandbox: false` 하나로 webPreferences, sandboxEffective 가 둘 다 실패한다고 봤으나 `app.enableSandbox()` 가 webPreferences 와 관계없이 모든 렌더러를 sandbox 로 띄워 sandboxEffective 는 ok 로 나옴. 잰 결과: `sandbox: false` 만이면 webPreferences 만 실패, `app.enableSandbox()` 도 빼면 둘 다 실패. 검사는 그대로 둠(실효 상태를 재는 것이 맞음). 계획 글은 기록으로 두고 이 장부의 값이 맞음
+  - Task 10 protocol 검사: `/assets/%2e%2e/tray.html` 은 Chromium 이 `/tray.html` 로 접어 처리기에 오므로 200 이 정상. 같은 뜻(루트 안 파일로 가는 점 세그먼트 거부)을 접히지 않는 `..%2ftray.html` 로 봄. `../package.json` 꼴도 처리기 전에 접히므로 처리기의 점 세그먼트 거부는 `appProtocol.test.ts` 가 지킴(설계 6절 표에 적음)
+  - Task 10 webPreferences 검사: `getLastWebPreferences()` 가 preload 를 돌려주지 않아 격리 세 키와 기본값 키만 봄(설계 6절 표에 적음)
+  - Task 10 네트워크 가드: app:// 처리기의 `net.fetch(file://...)` 도 webRequest 를 지나므로 렌더러 루트 안 `file:` 은 지나보냄(`isLocalRequest`, 시험 있음)
+  - Task 10 클립보드: 계획대로 `writeText('x')` 를 하면 로컬 스모크마다 이 PC 의 클립보드를 덮음. 검사는 두고(clipboard-sanitized-write 허락을 보는 길) 쓰기 앞에서 읽어 두고 뒤에서 되돌림. 스모크가 이 PC 에 흔적(로그인 항목, 임시 폴더)을 남기지 않는다는 설계와 같은 종류로 봄
+    - Electron 45 의 clipboard 는 readHTML, readRTF, readImage 가 없어 비동기 `read()`, `write()` 를 씀. 되돌리는 형식은 글, HTML, RTF, PNG 넷이고 파일 목록 같은 다른 형식은 사라짐
+    - 페이지의 writeText 는 OS 클립보드에 닿기 전에 끝나므로 실행마다 다른 표지(`df-smoke-<nonce>`)를 쓰고 닿기를 기다린 뒤 되돌림. 되돌리고 300ms 뒤 다시 읽어 봄. 검사 도중 앱이 죽으면 되돌리지 못함
+  - Task 10 스모크는 시작 표시를 기다린 뒤 검사함(늦은 첫 표시가 blur 유예 시각을 다시 정해 tray 검사가 실패했음). 포커스에 기대는 permissions, screenshot 은 한 번 다시 보이고 재시도함
+- 교훈
+  - Task 10 수정 시험 중 이 PC 의 원래 클립보드 글을 한 번 잃음. 손으로 클립보드 실험을 하기 전에는 원래 클립보드를 먼저 따로 저장해 둠(Windows 클립보드 기록 Win+V 가 켜져 있으면 거기서 되찾을 수 있음)
+  - 로컬 스모크는 2~4초 동안 OS 포커스를 씀. 그동안 다른 창을 누르면 permissions, tray, screenshot 이 실패할 수 있음(로컬에서 25번에 1번쯤 봄)
+- 남긴 작은 것(마지막 리뷰에서 볼 것. 업무 PC 절의 목록에 더함)
+  - Task 9: 크기 변경 판정과 저장 크기 고르기, blur 유예 판단이 main.js 안에 있음(lib 순수 함수와 시험으로 옮길 만함), 응답 헤더 조립은 글자 시험만 받음, stripComments 가 `channels.test.ts`, `mainSource.test.ts` 에 중복, main.js 900줄
+  - Task 10: `run.cjs` 709줄(대기 도우미를 따로 빼도 됨), fetchApp 의 본문 읽기에 시간 제한 없음, tray 검사의 clickShows 는 재시도 없음, `isLocalRequest` 가 판정 모듈에 있어 일반 실행도 `smokeResult.cjs` 를 읽음, 손으로 옮긴 목록(NOT_FOUND_URLS, expectedMenuLabels)에 사본이라는 주석 없음, noNetwork 검사 뒤에 난 요청은 판정 안 함, 런처에 SIGINT 처리 없음(Ctrl+C 면 임시 폴더가 남을 수 있음), 감시 타이머의 클립보드 되돌리기와 permissions 의 되돌리기가 겹칠 수 있음(이미 실패한 실행에서만), 전체 시험 출력에 `scripts/df-ai-bundle.test.ts` 의 stderr 한 줄(전부터 있음)
+  - Task 11: `botHandler.test.ts` 의 기존 시험 이름 '배포 주소와 로컬 개발 주소만 허용' 이 트레이 출처를 말하지 않음, CORS 거절 경우가 `app://other` 하나뿐
+  - Task 12: `if-no-files-found: warn` 은 기본값(명시만 함), Electron 캐시는 잡이 성공할 때만 저장(첫 실패 뒤에는 다음 실행이 다시 받음), ci.yml 주석의 '필수 검사 16개' 가 고정 글자
+  - 확인 안 함(`desktop/README.md` '확인 안 함, 알려진 한계'): Windows 트레이 더블클릭, macOS 갈래(Edit 메뉴, dock, activate, 템플릿 아이콘, '열기'), 스모크 POSIX 갈래(TMPDIR, SIGKILL), 10초 안에 렌더러가 두 번 죽으면 빈 창
+- 남은 일(사용자 확인 지점)
+  1. df-ai 재배포 승인. `npm run build:ai` 를 다시 하고 sha256 이 위 값과 같은지 본 뒤 CLAUDE.md '배포 절차'대로 배포하고 받은 내용의 sha256 을 대조함
+  2. 손 확인: 실제 값으로 빌드한 트레이 앱(이 PC 는 `.env.local` 을 먼저 만듦)을 방장으로, AI 만 넣은 방에서 한 판. 사용자가 트레이 앱에서 누르고 Claude 가 df-ai 로그(200)를 봄
+  3. 트레이 아이콘 더블클릭 손 확인
+  4. 브랜치 전체 리뷰(code-review medium, `main...feat/9-tray-app`). 확정된 것은 고치고 시험과 스모크를 다시 돌림
+  5. main squash 머지와 Pages 배포 확인(웹 홈 동작 그대로)
+  6. #9 닫기 여부(남은 일이 있으면 `Refs #9`)
+- 다음: 위 확인 지점, 그 뒤 ⑩ 트레이 앱 배포(#10)
+
 ## 2026-12-14 업무 PC (⑨ 트레이 앱, 진행 중)
 
 - 형제 레포 desktop/ 비교(요트다이스, 나인 멘스 모리스는 popup.html, 스플렌더, 십이장기는 src/tray 전용 작은 화면을 app:// 로). 대부호는 손패 최대 18장, 자리 6개라 웹 화면을 재사용하는 쪽으로 정함
