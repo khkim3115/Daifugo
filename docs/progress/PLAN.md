@@ -7,8 +7,8 @@
 
 | 순서 | 이슈 | 범위 | 상태 |
 |---|---|---|---|
-| ① | #1 | 레포 골격: Vite, React, TS, Zustand, vitest, CI, CLAUDE.md, 표기 가드 | 진행 |
-| ② | #2 | src/core 규칙 엔진: 두 방 규칙, 7절 추가 룰 전부, 세션 점수 | 대기 |
+| ① | #1 | 레포 골격: Vite, React, TS, Zustand, vitest, CI, CLAUDE.md, 표기 가드 | 완료 |
+| ② | #2 | src/core 규칙 엔진: 두 방 규칙, 7절 추가 룰 전부, 세션 점수 | 진행 |
 | ③ | #3 | Supabase: df_ 테이블, SECURITY DEFINER RPC, 손패 RLS, plpgsql 규칙, PGlite 대조 | 대기 |
 | ④ | #4 | 온라인 화면: 홈, 대기실, 게임, 교환, 판 결과, 세션 결과, 방 규칙 표시 | 대기 |
 | ⑤ | #5 | GitHub Pages 배포 (deploy.yml, repo Variables, Pages 설정) | 대기 |

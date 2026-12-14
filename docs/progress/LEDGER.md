@@ -4,4 +4,4 @@
 
 ## 2026-12-14 업무 PC
 
-- ① 레포 골격 시작. git init, 커밋 작성자는 GitHub noreply 주소(레포 로컬 설정)
+- ① 레포 골격 완료(#1). git init, 커밋 작성자는 GitHub noreply 주소(레포 로컬 설정). 공개 레포 khkim3115/Daifugo, 이슈 #1~#9 생성
