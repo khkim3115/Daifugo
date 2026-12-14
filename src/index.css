@@ -67,6 +67,27 @@ select {
   margin: 0 auto;
   padding: 12px 12px 40px;
 }
+/* 홈 제목 위 '← 보드게임 모음'. 폭은 글자만큼(늘어나면 그 줄 전체가 링크가 됨) */
+.hub-link {
+  display: block;
+  width: fit-content;
+  margin: -6px -4px 4px;
+  padding: 0 4px;
+  font-size: 0.8rem;
+  line-height: 24px;
+  white-space: nowrap;
+  color: var(--dim);
+  text-decoration: none;
+}
+.hub-link:hover,
+.hub-link:focus-visible {
+  color: var(--gold);
+  text-decoration: underline;
+}
+.hub-link:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: -2px;
+}
 h1 {
   margin: 0 0 4px;
   font-size: 1.6rem;
