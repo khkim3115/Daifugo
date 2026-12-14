@@ -5,7 +5,7 @@
 ## 2026-12-14 업무 PC
 
 - ③ Supabase(#3, feat/3-supabase): df_ 테이블 5개, 손패 RLS, 서버 규칙 plpgsql, 공개 RPC, PGlite 대조(`npm run test:sql`, 깊은 모드 약 7.5분 통과). 마이그레이션 1, 2 를 사용자가 대시보드로 적용함. 스냅샷, 권한 매트릭스, 정의 해시(`npm run sql:defs`) 확인 끝
-- ④ 온라인 화면(#4, feat/4-online-ui): 홈, 대기실, 게임 판, 교환, 판 결과, 세션 결과, multiplayerStore. 화면 확인용 봇 `scripts/bots.ts`(실서버에 익명 사용자와 방을 만드므로 쓰기 전에 사용자 확인). 실서버 시험 전
+- ④ 온라인 화면(#4, feat/4-online-ui): 홈, 대기실, 게임 판, 교환, 판 결과, 세션 결과, multiplayerStore. 화면 확인용 봇 `scripts/bots.ts`(실서버에 익명 사용자와 방을 만드므로 쓰기 전에 사용자 확인). 실서버 시험 통과
 - ⑥ 혼자 하기(#6, feat/6-solo): AI 2~5명, 난이도 3단계, Web Worker. 온라인 빈자리 AI 는 Edge Function `df-ai` 로 하기로 함(PLAN 결정 기록), 아직 안 함
 - ⑧ PWA(#8, feat/8-pwa): 서비스 워커(업데이트 알림), 매니페스트, 아이콘, 설치 버튼. 허브 등록 남음
 - ⑦ 채팅(#7, feat/7-chat): df_chat, df_send_chat(마이그레이션 2), 채팅 패널
