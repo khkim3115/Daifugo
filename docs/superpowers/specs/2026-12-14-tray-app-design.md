@@ -1,6 +1,6 @@
-# 트레이 앱 설계 (#9, 배포는 새 이슈)
+# 트레이 앱 설계 (#9, 배포는 #10)
 
-> 2026-12-14 사용자 결정: 웹 화면 재사용, 혼자 하기와 온라인 둘 다, 이슈를 둘로 나눔(#9 앱 본체, 새 이슈 배포), Windows 설치 파일과 macOS dmg.
+> 2026-12-14 사용자 결정: 웹 화면 재사용, 혼자 하기와 온라인 둘 다, 이슈를 둘로 나눔(#9 앱 본체, #10 배포), Windows 설치 파일과 macOS dmg.
 > 형제 레포(요트다이스, 나인 멘스 모리스, 스플렌더, 십이장기)의 `desktop/` 을 읽고 정함. 형제 레포는 읽기만 함.
 
 ## 목적
@@ -72,7 +72,7 @@
 
 구성: `main.js`, `preload.js`, `lib/*.cjs`(순수 모듈)와 `lib/*.test.ts`, `smoke/`(앱 안 스모크 실행기), `scripts/smoke.cjs`(런처), `assets/tray.png`(`public/pwa-64x64.png` 사본), `package.json`, `README.md`.
 
-- **패키지**: 이름 `daifugo-desktop`, productName `Daifugo`, version `0.1.0`, `main: main.js`, `type` 필드 없음(CJS), engines node `>=22.12`. 의존성은 `electron` ^45(dev, 패치는 lock 으로 고정)뿐. 배포 의존성은 새 이슈에서 더함
+- **패키지**: 이름 `daifugo-desktop`, productName `Daifugo`, version `0.1.0`, `main: main.js`, `type` 필드 없음(CJS), engines node `>=22.12`. 의존성은 `electron` ^45(dev, 패치는 lock 으로 고정)뿐. 배포 의존성은 #10 에서 더함
 - **app:// 처리기**
   - 스킴 특권은 `{ standard, secure, supportFetchAPI }` 셋(십이장기에서 AI 모듈 워커가 이 셋으로 동작함을 확인함). 서비스 워커 특권은 주지 않음
   - 시작 때 `dist-tray/`(패키지 실행은 `resources/renderer`)를 훑어 파일 색인을 만들고 색인에 있는 파일만 내줌
@@ -92,7 +92,7 @@
   - Windows: blur 로 숨은 지 250ms 안의 트레이 좌클릭은 무시(아이콘 클릭이 낳은 blur 와 경합)
 - **트레이**
   - Windows: 좌클릭은 팝업 열기와 닫기, 우클릭은 메뉴. macOS, Linux: 클릭은 메뉴(메뉴에 '열기')
-  - 메뉴: `대부호 <버전>`(누를 수 없음), 열기(macOS, Linux), 구분선, 자동 실행, 창 고정, 위치 초기화(저장 위치가 있을 때만), 구분선, 웹에서 열기, 의견 보내기(이 저장소 새 이슈 화면), 구분선, 종료. 업데이트 항목은 새 이슈에서 더함
+  - 메뉴: `대부호 <버전>`(누를 수 없음), 열기(macOS, Linux), 구분선, 자동 실행, 창 고정, 위치 초기화(저장 위치가 있을 때만), 구분선, 웹에서 열기, 의견 보내기(이 저장소 새 이슈 화면), 구분선, 종료. 업데이트 항목은 #10 에서 더함
   - 형제 앱의 '혼자 하기', '온라인 대전' 메뉴는 두지 않음(홈 화면에 둘 다 있음). '라이트 모드' 도 없음
 - **단일 인스턴스**: 두 번째 실행은 떠 있는 팝업을 보이고 끝남. `--hidden` 이 붙은 두 번째 실행은 아무것도 안 함
 - **자동 실행**: 로그인 항목 인자 `--hidden`(창 없이 트레이만). 로그인 항목은 패키지 실행에서만 씀(개발 실행과 스모크는 이 PC 의 로그인 항목을 안 바꿈, 메뉴의 '자동 실행' 은 꺼진 채 보임). Windows 설치본은 첫 실행 때 켬(형제 앱과 같음). macOS 는 기본 끔
@@ -134,7 +134,7 @@
 - 런처는 Electron 을 내려받지 않음(바이너리가 없으면 `node desktop/node_modules/electron/install.js` 안내). 앱 env 에서 `ELECTRON_RUN_AS_NODE`, `NODE_OPTIONS` 등을 뺌
 - CI: `ci.yml` 에 `tray-smoke` 잡(windows-latest, `.invalid` 가짜 값 빌드, Electron 바이너리 캐시, `smoke-out` 을 아티팩트로 올림)
 
-### 7. 배포 (새 이슈, #9 뒤)
+### 7. 배포 (#10, #9 뒤)
 
 - **electron-builder 26**: appId `com.khkim.daifugo`, productName `Daifugo`, 표시 이름 '대부호'. NSIS 원클릭 사용자 단위 설치 `Daifugo-Tray-Setup.exe`, dmg `Daifugo-Tray.dmg`(LSUIElement, ad-hoc 서명). `extraResources`: `../dist-tray` → `renderer`. publish: github(`khkim3115/Daifugo`), 업로드는 워크플로의 `gh` 가 함(`--publish never`)
 - **패키징 훅**: beforePack 은 `dist-tray/` 와 `tray-build.json` 이 있는지 확인. afterPack 은 fuses(RunAsNode, NODE_OPTIONS, inspect 인자 끔, asar 에서만 앱 로드)와 macOS ad-hoc 서명
@@ -161,7 +161,7 @@
 ## 이슈 나누기
 
 - **#9 트레이 앱 본체**: 위 1~6, 8, 9. 브랜치 `feat/9-tray-app`. 끝나면 code-review 1회, main squash 머지
-- **새 이슈 트레이 앱 배포**: 위 7. #9 위에서 시작. 첫 릴리스 `tray-v0.1.0`, 웹 받기 링크, 허브 태그까지. 이슈 만들기는 사용자 확인 뒤
+- **#10 트레이 앱 배포**: 위 7. #9 위에서 시작. 첫 릴리스 `tray-v0.1.0`, 웹 받기 링크, 허브 태그까지. 이슈는 2026-12-14 사용자 확인 뒤 만듦
 
 ## 사용자 결정 밖에서 내 판단으로 정한 것
 
