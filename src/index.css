@@ -461,3 +461,19 @@ button.card {
     height: 56px;
   }
 }
+
+/* PWA 알림 */
+.pwa-toast {
+  position: fixed;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  background: var(--panel);
+  border: 1px solid var(--gold);
+  border-radius: 12px;
+  padding: 10px 14px;
+  z-index: 20;
+}

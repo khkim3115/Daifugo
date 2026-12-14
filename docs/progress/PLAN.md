@@ -17,6 +17,12 @@
 | ⑧ | #8 | PWA, 보드게임 허브 등록 (허브 레포 khkim3115) | 대기 |
 | ⑨ | #9 | 트레이 앱 (Electron, desktop/) | 대기 |
 
+## 결정 기록
+
+- 2026-12-14 손패 RLS 설계 승인: df_hands 는 본인 행만 select, Realtime 에 싣지 않고 방 version 이 바뀔 때 다시 읽음. df_exchanges 는 주고받은 두 사람만. Realtime 표 두 개(df_rooms, df_room_players)는 replica identity 기본값
+- 2026-12-14 온라인 AI 자리: 방장이 대기실에서 AI 자리와 난이도(쉬움, 보통, 어려움)를 추가함. AI 는 Supabase Edge Function `df-ai` 가 서버 안에서 손패를 읽어 둠(혼자 하기와 같은 TS AI). 손패는 아무에게도 안 보임. AI 가 멈추면 시간 초과 자동 처리로 이어 감. 배포와 SQL 추가는 승인 뒤
+- 2026-12-14 스키마 적용: MCP apply_migration 은 파괴적 문장 확인 창을 이 세션이 못 띄워 자동 거절됨. 사용자가 대시보드 SQL Editor 에 직접 붙여 넣어 적용하기로 함
+
 ## 확인받을 일 (사용자 몫)
 
 - GitHub: 레포 생성(공개), 이슈 9개, push 는 2026-12-14 승인됨. Pages 설정, 허브 레포 수정은 그때 따로 물음
