@@ -116,3 +116,6 @@ where n.nspname = 'public' and p.proname not like 'df\_%' order by 1, 2;
 - 이슈가 끝나면 main 으로 squash 머지(`git merge --squash`), 커밋 끝에 `Closes #n`. 작업 브랜치는 원격에 남겨 단계 커밋을 보존함
 - 커밋 작성자는 이 레포 로컬 설정의 GitHub noreply 주소. 새 PC 에서 clone 하면 `git config user.name khkim3115`,
   `git config user.email 111841405+khkim3115@users.noreply.github.com` 을 먼저 함 (전역 설정은 회사 메일이라 그대로 두지 않음)
+- push 인증: 업무 PC 의 Windows 자격 증명에는 다른 GitHub 계정이 저장돼 있어 그대로 push 하면 403 이 남. 이 레포만
+  `git config credential.https://github.com.helper ''` 뒤 `git config --add credential.https://github.com.helper '!gh auth git-credential'`
+  로 gh 의 개인 계정(khkim3115) 토큰을 씀. 새 PC 에서도 `gh auth status` 가 khkim3115 인지 먼저 확인함
