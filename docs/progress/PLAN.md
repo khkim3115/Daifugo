@@ -11,7 +11,7 @@
 | ② | #2 | src/core 규칙 엔진: 두 방 규칙, 7절 추가 룰 전부, 세션 점수 | 완료 |
 | ③ | #3 | Supabase: df_ 테이블, SECURITY DEFINER RPC, 손패 RLS, plpgsql 규칙, PGlite 대조 | 서버 적용, 머지 전 (feat/3-supabase) |
 | ④ | #4 | 온라인 화면: 홈, 대기실, 게임, 교환, 판 결과, 세션 결과, 방 규칙 표시 | 구현, 실서버 시험 통과, 머지 전 (feat/4-online-ui) |
-| ⑤ | #5 | GitHub Pages 배포 (deploy.yml, repo Variables, Pages 설정) | 대기 |
+| ⑤ | #5 | GitHub Pages 배포 (deploy.yml, repo Variables, Pages 설정) | 설정 완료(2026-12-14), main 배포 확인. 나머지 이슈 머지 뒤 다시 확인 |
 | ⑥ | #6 | 혼자 하기: 사람 1명과 AI 2~5명, Web Worker. 온라인 빈자리 AI 는 설계안을 보이고 물음 | 혼자 하기 구현 (feat/6-solo). 온라인 AI 자리 남음 |
 | ⑦ | #7 | 채팅 (df_chat 테이블, df_send_chat RPC) | 서버 적용, 머지 전 (feat/7-chat) |
 | ⑧ | #8 | PWA, 보드게임 허브 등록 (허브 레포 khkim3115) | PWA 구현 (feat/8-pwa). 허브 등록 남음 |
@@ -28,6 +28,6 @@
 
 ## 확인받을 일 (사용자 몫)
 
-- GitHub: 레포 생성(공개), 이슈 9개, push 는 2026-12-14 승인됨. Pages 설정, 허브 레포 수정은 그때 따로 물음
+- GitHub: 레포 생성(공개), 이슈 9개, push 는 2026-12-14 승인됨. Pages 설정과 repo Variables 는 2026-12-14 승인 뒤 완료. 허브 레포 수정은 그때 따로 물음
 - Supabase: 손패 RLS 설계를 SQL 전에 보임. 적용 전 SQL 전문 승인
 - 혼자 하기: 온라인 빈자리를 AI 로 채울지 설계안을 보이고 물음
