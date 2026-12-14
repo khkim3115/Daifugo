@@ -1,16 +1,15 @@
 // 홈: 닉네임, 방 만들기(방 규칙), 초대코드 참가, 혼자 하기
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { DEFAULT_ROUNDS, DEFAULT_TURN_SECONDS } from '../core/rules';
 import { HUB_URL } from '../lib/display';
 import { isSupabaseConfigured } from '../lib/env';
 import { type RoomRules, storedNickname, storedRoomCode, useMultiplayerStore } from '../store/multiplayerStore';
-import { InstallButton } from './InstallButton';
 import { RulesForm } from './RulesForm';
 import { useStandalone } from './useStandalone';
 
 const DEFAULT_RULES: RoomRules = { mode: 'easy', options: {}, rounds: DEFAULT_ROUNDS, turnSeconds: DEFAULT_TURN_SECONDS };
 
-export function Home({ onSolo }: { onSolo?: () => void }) {
+export function Home({ onSolo, hubLink = true, installSlot }: { onSolo?: () => void; hubLink?: boolean; installSlot?: ReactNode }) {
   const busy = useMultiplayerStore((s) => s.busy);
   const error = useMultiplayerStore((s) => s.error);
   const createRoom = useMultiplayerStore((s) => s.createRoom);
@@ -27,7 +26,7 @@ export function Home({ onSolo }: { onSolo?: () => void }) {
   return (
     <main className="page home">
       {/* 홈에만 둠. 판 도중에 누르면 확인 없이 방을 떠나게 되므로 대기실, 게임 화면에는 두지 않음 */}
-      {!standalone && (
+      {hubLink && !standalone && (
         // 방 만들기, 참가 요청 중에는 막음(떠난 뒤 서버에 빈 자리가 남지 않게)
         <a
           className="hub-link"
@@ -43,7 +42,7 @@ export function Home({ onSolo }: { onSolo?: () => void }) {
       <header className="home-head">
         <h1>대부호</h1>
         <p className="lead">트럼프 54장으로 3~6명이 각자 화면에서 하는 계급 카드놀이. 손패를 가장 먼저 다 내면 이김.</p>
-        <InstallButton />
+        {installSlot}
       </header>
 
       <section className="panel">

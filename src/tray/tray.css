@@ -1,0 +1,55 @@
+.tapp-root {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  background: var(--bg);
+  color: var(--fg);
+}
+.tapp-bar {
+  flex: 0 0 32px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 4px 0 12px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+  -webkit-app-region: drag;
+  user-select: none;
+}
+.tapp-title {
+  font-weight: 700;
+  color: var(--gold);
+}
+.tapp-version {
+  font-size: 12px;
+  color: var(--dim);
+}
+.tapp-spacer {
+  flex: 1;
+}
+.tapp-btn {
+  -webkit-app-region: no-drag;
+  width: 28px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--dim);
+  font-size: 13px;
+  cursor: pointer;
+}
+.tapp-btn:hover {
+  background: var(--line);
+  color: var(--fg);
+}
+.tapp-pin[aria-pressed='true'] {
+  background: var(--line);
+  color: var(--gold);
+}
+.tapp-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}

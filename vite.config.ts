@@ -1,13 +1,18 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
+import { repoRoot, webGuard } from './scripts/trayBuild';
 
 // base: 상대 경로라 GitHub Pages 하위 경로(/Daifugo/) 게시에서도 그대로 동작함
 // vite-plugin-pwa 0.21 은 Vite 6 까지만 지원함. Vite 메이저를 올릴 때 함께 확인
+// webGuard: 트레이 모듈이 웹 빌드에 들어오면 실패함(빌드에서만). plugins 는 워커 하위 빌드를 못 보므로 worker.plugins 에도 넣음
+const root = repoRoot(import.meta.url);
+
 export default defineConfig({
   base: './',
   plugins: [
     react(),
+    webGuard(root),
     VitePWA({
       // 서비스 워커 등록은 src/ui/PwaStatus.tsx 한 곳(새 버전은 사용자가 눌러 적용)
       registerType: 'prompt',
@@ -42,5 +47,5 @@ export default defineConfig({
       devOptions: { enabled: false },
     }),
   ],
-  worker: { format: 'es' },
+  worker: { format: 'es', plugins: () => [webGuard(root)] },
 });

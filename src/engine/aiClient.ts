@@ -37,9 +37,12 @@ function getWorker(): Worker | null {
 let broken = false;
 const WORKER_TIMEOUT_MS = 8000;
 
-export function requestAction(input: AiInput): Promise<Action> {
+export type AiVia = 'worker' | 'main';
+
+// 어느 경로가 답했는지 함께 돌려줌(워커 대신 메인 스레드로 조용히 넘어갔는지 시험에서 가림)
+export function requestActionWithSource(input: AiInput): Promise<{ action: Action; via: AiVia }> {
   const w = broken ? null : getWorker();
-  if (!w) return new Promise((resolve) => resolve(chooseAction(input)));
+  if (!w) return new Promise((resolve) => resolve({ action: chooseAction(input), via: 'main' }));
   const id = nextId++;
   const viaWorker = new Promise<Action>((resolve, reject) => {
     waiting.set(id, { resolve, reject });
@@ -50,5 +53,12 @@ export function requestAction(input: AiInput): Promise<Action> {
     }, WORKER_TIMEOUT_MS);
   });
   // 워커가 실패하면 같은 계산을 메인 스레드에서 한 번 더 함
-  return viaWorker.catch(() => chooseAction(input));
+  return viaWorker.then(
+    (action): { action: Action; via: AiVia } => ({ action, via: 'worker' }),
+    () => ({ action: chooseAction(input), via: 'main' }),
+  );
+}
+
+export function requestAction(input: AiInput): Promise<Action> {
+  return requestActionWithSource(input).then((r) => r.action);
 }

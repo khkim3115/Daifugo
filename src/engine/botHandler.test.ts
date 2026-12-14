@@ -89,13 +89,21 @@ describe('df-ai 처리', () => {
 });
 
 describe('CORS', () => {
-  it('배포 주소와 로컬 개발 주소만 허용', () => {
+  it('배포 주소, 로컬 개발 주소, 트레이 앱 주소만 허용', () => {
     for (const o of ['https://khkim3115.github.io', 'http://localhost:5173', 'http://localhost:4173']) {
       expect(corsHeaders(o)['Access-Control-Allow-Origin']).toBe(o);
     }
     for (const o of [null, 'https://example.com', 'http://localhost:3000']) {
       expect(corsHeaders(o)['Access-Control-Allow-Origin']).toBeUndefined();
     }
+  });
+
+  it('트레이 앱 출처에 CORS 헤더를 줌', () => {
+    expect(corsHeaders('app://daifugo')['Access-Control-Allow-Origin']).toBe('app://daifugo');
+  });
+
+  it('다른 app:// 출처는 안 줌', () => {
+    expect(corsHeaders('app://other')['Access-Control-Allow-Origin']).toBeUndefined();
   });
 
   it('supabase-js 가 보내는 헤더를 허용', () => {
