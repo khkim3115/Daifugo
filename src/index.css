@@ -210,6 +210,14 @@ h2 {
   align-items: flex-start;
   gap: 8px;
 }
+.leave-confirm {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  font-size: 0.9rem;
+}
 .code-panel {
   display: flex;
   align-items: center;
@@ -476,4 +484,31 @@ button.card {
   border-radius: 12px;
   padding: 10px 14px;
   z-index: 20;
+}
+
+/* 채팅 */
+.chat {
+  margin-top: 12px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 8px;
+}
+.chat-list {
+  max-height: 180px;
+  overflow-y: auto;
+  font-size: 0.9rem;
+  display: grid;
+  gap: 2px;
+  margin: 6px 0;
+}
+.chat-list .mine strong {
+  color: var(--gold);
+}
+.chat-form {
+  display: flex;
+  gap: 6px;
+}
+.chat-form input {
+  flex: 1;
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { canBeat, legalPlays } from '../core/play';
 import { cards } from '../core/testkit';
-import { type RoomRow, configFromRoom, errorText, fieldFromRoom, isNewerRoom, secondsLeft } from './mpModel';
+import { type RoomRow, configFromRoom, errorText, fieldFromRoom, isNewerRoom, lobbyChatWiped, secondsLeft } from './mpModel';
 
 const base: RoomRow = {
   id: 'r1',
@@ -61,6 +61,16 @@ describe('방 행 → 규칙 엔진', () => {
     expect(isNewerRoom(null, base)).toBe(true);
   });
 
+  it('대기실에서 누가 나가면 채팅을 다시 읽음 (서버가 대기실 채팅을 지움)', () => {
+    const lobby = { ...base, status: 'lobby' as const, event_seq: 3, last_events: [] };
+    const left = { ...lobby, event_seq: 4, last_events: [{ type: 'leave', seat: 1 }] };
+    expect(lobbyChatWiped(lobby, left)).toBe(true);
+    expect(lobbyChatWiped(lobby, { ...left, status: 'playing' as const })).toBe(false);
+    expect(lobbyChatWiped(left, { ...left, version: left.version + 1 })).toBe(false);
+    expect(lobbyChatWiped(null, left)).toBe(false);
+    expect(lobbyChatWiped(lobby, { ...left, id: 'r2' })).toBe(false);
+  });
+
   it('오류 문구', () => {
     expect(errorText('illegal play')).toBe('지금 낼 수 없는 패입니다.');
     expect(errorText('xyz')).toContain('xyz');
@@ -72,5 +82,12 @@ describe('방 행 → 규칙 엔진', () => {
     expect(secondsLeft('2026-12-14T00:00:10Z', 4000, now)).toBe(6);
     expect(secondsLeft('2026-12-14T00:00:10Z', 0, now + 20000)).toBe(0);
     expect(secondsLeft(null, 0, now)).toBe(null);
+  });
+
+  it('남은 시간은 제한 시간을 넘지 않음 (기기와 서버 시계가 조금 어긋날 때)', () => {
+    const now = Date.parse('2026-12-14T00:00:00Z');
+    expect(secondsLeft('2026-12-14T00:01:00.400Z', 0, now, 60)).toBe(60);
+    expect(secondsLeft('2026-12-14T00:00:10Z', 0, now, 60)).toBe(10);
+    expect(secondsLeft('2026-12-14T00:01:00.400Z', 0, now)).toBe(60.4);
   });
 });

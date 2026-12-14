@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { MAX_PLAYERS, MIN_PLAYERS } from '../core/rules';
 import { configFromRoom } from '../store/mpModel';
 import { type RoomRules, useMultiplayerStore } from '../store/multiplayerStore';
+import { ChatPanel } from './ChatPanel';
 import { RuleBadges } from './RuleBadges';
 import { RulesForm } from './RulesForm';
 
@@ -96,6 +97,7 @@ export function Lobby() {
         <p className="note">방장이 규칙을 고르고 시작합니다.</p>
       )}
       {error && <p className="error" role="alert">{error}</p>}
+      <ChatPanel defaultOpen />
     </main>
   );
 }

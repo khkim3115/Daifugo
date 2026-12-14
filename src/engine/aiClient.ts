@@ -18,19 +18,37 @@ function getWorker(): Worker | null {
         if (e.data.action) w.resolve(e.data.action);
         else w.reject(new Error(e.data.error ?? 'ai error'));
       };
+      // 워커를 못 불러오거나 죽으면 기다리던 요청을 모두 실패로 돌리고 이후는 메인 스레드에서 계산함
+      worker.onerror = () => {
+        broken = true;
+        worker?.terminate();
+        worker = null;
+        for (const w of waiting.values()) w.reject(new Error('ai worker error'));
+        waiting.clear();
+      };
     } catch {
+      broken = true;
       worker = null;
     }
   }
   return worker;
 }
 
+let broken = false;
+const WORKER_TIMEOUT_MS = 8000;
+
 export function requestAction(input: AiInput): Promise<Action> {
-  const w = getWorker();
-  if (!w) return Promise.resolve(chooseAction(input));
+  const w = broken ? null : getWorker();
+  if (!w) return new Promise((resolve) => resolve(chooseAction(input)));
   const id = nextId++;
-  return new Promise((resolve, reject) => {
+  const viaWorker = new Promise<Action>((resolve, reject) => {
     waiting.set(id, { resolve, reject });
     w.postMessage({ id, input });
+    // 응답이 오지 않으면 실패로 돌림
+    setTimeout(() => {
+      if (waiting.delete(id)) reject(new Error('ai worker timeout'));
+    }, WORKER_TIMEOUT_MS);
   });
+  // 워커가 실패하면 같은 계산을 메인 스레드에서 한 번 더 함
+  return viaWorker.catch(() => chooseAction(input));
 }

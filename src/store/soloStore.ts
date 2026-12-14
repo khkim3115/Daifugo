@@ -2,7 +2,7 @@
 import { create } from 'zustand';
 import { newDeck, shuffle } from '../core/cards';
 import { type PlayKind, resolvePlay } from '../core/play';
-import { type Action, type GameEvent, type RoundState, RuleError, applyAction, startRound } from '../core/round';
+import { type Action, type GameEvent, type RoundState, RuleError, applyAction, autoActions, startRound } from '../core/round';
 import type { RuleConfig } from '../core/rules';
 import { roundPoints } from '../core/session';
 import { describeEvent } from '../core/view';
@@ -76,7 +76,15 @@ export const useSoloStore = create<SoloState>((set, get) => {
       const pending = s.exchanges.find((e) => e.returned === null && e.rich !== ME);
       if (pending) {
         const lvl = get().levels[pending.rich] ?? 'normal';
-        apply(chooseAction({ state: s, seat: pending.rich, difficulty: lvl, played: get().played, seed: Date.now() & 0xffff }));
+        let a: Action;
+        try {
+          a = chooseAction({ state: s, seat: pending.rich, difficulty: lvl, played: get().played, seed: Date.now() & 0xffff });
+          applyAction(s, a);
+        } catch {
+          // AI 가 실패하면 가장 약한 카드를 돌려줌(시간 초과와 같음)
+          a = autoActions(s).find((x) => x.seat === pending.rich)!;
+        }
+        apply(a);
         drive();
       }
       return;
@@ -92,12 +100,22 @@ export const useSoloStore = create<SoloState>((set, get) => {
         difficulty: get().levels[seat] ?? 'normal',
         played: get().played,
         seed: (Date.now() ^ (seat << 16)) >>> 0,
-      }).then((a) => {
-        if (gen !== generation || get().round !== s) return;
-        set({ thinking: false });
-        apply(a);
-        drive();
-      });
+      })
+        // AI 가 실패하면 시간 초과와 같은 자동 행동으로 이어 감
+        .catch(() => autoActions(s)[0])
+        .then((a) => {
+          if (gen !== generation || get().round !== s) return;
+          set({ thinking: false });
+          try {
+            apply(a);
+          } catch {
+            apply(autoActions(s)[0]);
+          }
+          drive();
+        })
+        .catch((e: unknown) => {
+          if (gen === generation) set({ thinking: false, error: (e as Error).message });
+        });
     }, AI_DELAY_MS);
   }
 

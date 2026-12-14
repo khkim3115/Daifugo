@@ -11,7 +11,8 @@
     "test:watch": "vitest",
     "test:sql": "tsx scripts/sql-parity.ts",
     "typecheck": "tsc --noEmit",
-    "generate-pwa-assets": "pwa-assets-generator"
+    "generate-pwa-assets": "pwa-assets-generator",
+    "sql:defs": "tsx scripts/sql-defs.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.118.0",
