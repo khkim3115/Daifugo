@@ -49,6 +49,28 @@ describe('placeWindow 기본 위치', () => {
   });
 });
 
+describe('placeWindow 작은 화면(최소 크기가 작업영역보다 큼)', () => {
+  it('아이콘이 아래쪽이면 실제 크기(높이는 최소 크기)로 붙이고 위쪽 가장자리는 작업영역 안', () => {
+    const short = { x: 0, y: 0, width: 1280, height: 510 };
+    const r = placeWindow({ saved: null, savedWorkArea: null, trayBounds: { x: 1200, y: 515, width: 24, height: 24 }, trayWorkArea: short });
+    expect(r.width).toBe(DEFAULT_SIZE.width);
+    expect(r.height).toBe(MIN_SIZE.height);
+    expect(r.y).toBe(short.y);
+    expect(r.x + r.width).toBeLessThanOrEqual(short.x + short.width - MARGIN);
+  });
+  it('여백만 모자라면 아래쪽 여백부터 줄여 작업영역 안에 둠', () => {
+    const tight = { x: 0, y: 40, width: 1280, height: 530 };
+    const r = placeWindow({ saved: null, savedWorkArea: null, trayBounds: null, trayWorkArea: tight });
+    expect(r.height).toBe(MIN_SIZE.height);
+    expect(r.y).toBe(40 + MARGIN);
+    expect(r.y + r.height).toBeLessThanOrEqual(tight.y + tight.height);
+  });
+  it('작업영역 시작이 0 이 아니어도 위쪽 가장자리는 작업영역 위', () => {
+    const r = clampBounds({ x: 0, y: 900, width: 440, height: 760 }, { x: 100, y: 200, width: 1000, height: 400 });
+    expect(r).toEqual({ x: 108, y: 200, width: 440, height: 520 });
+  });
+});
+
 describe('placeWindow 저장 위치', () => {
   it('저장 위치는 그 작업영역 안으로', () => {
     const r = placeWindow({
@@ -62,8 +84,9 @@ describe('placeWindow 저장 위치', () => {
   it('저장 크기는 유지하되 작업영역보다 크면 줄임', () => {
     const r = placeWindow({ saved: { x: 8, y: 8, width: 500, height: 900 }, savedWorkArea: wa, trayBounds: null, trayWorkArea: wa });
     expect(r).toEqual({ x: 8, y: 8, width: 500, height: 900 });
+    // 높이 500 작업영역은 여백을 빼면 484 라 최소 높이 520 이 이김. 위쪽 가장자리를 작업영역 위에 붙임
     const s = placeWindow({ saved: { x: 8, y: 8, width: 500, height: 900 }, savedWorkArea: { x: 0, y: 0, width: 600, height: 500 }, trayBounds: null, trayWorkArea: wa });
-    expect(s).toEqual({ x: 8, y: 8, width: 500, height: 484 });
+    expect(s).toEqual({ x: 8, y: 0, width: 500, height: 520 });
   });
   it('저장 작업영역이 없으면 트레이 작업영역으로', () => {
     const r = placeWindow({ saved: { x: -50, y: -50, width: 440, height: 760 }, savedWorkArea: null, trayBounds: null, trayWorkArea: wa });
@@ -73,9 +96,11 @@ describe('placeWindow 저장 위치', () => {
 });
 
 describe('fitSize, clampBounds, anchorBounds', () => {
-  it('fitSize 는 늘리지 않음', () => {
-    expect(fitSize({ width: 100, height: 100 }, wa)).toEqual({ width: 100, height: 100 });
+  it('fitSize 는 작업영역에 맞춰 줄이되 최소 크기 아래로는 안 줄임', () => {
+    expect(fitSize({ width: 400, height: 600 }, wa)).toEqual({ width: 400, height: 600 });
+    expect(fitSize({ width: 100, height: 100 }, wa)).toEqual(MIN_SIZE);
     expect(fitSize({ width: 5000, height: 5000 }, wa)).toEqual({ width: 1904, height: 1024 });
+    expect(fitSize({ width: 440, height: 760 }, { x: 0, y: 0, width: 360, height: 400 })).toEqual(MIN_SIZE);
   });
   it('clampBounds 는 네 변 여백 8', () => {
     expect(clampBounds({ x: -100, y: -100, width: 440, height: 760 }, wa)).toEqual({ x: 8, y: 8, width: 440, height: 760 });

@@ -3,7 +3,17 @@ import { createRequire } from 'node:module';
 import { describe, expect, it } from 'vitest';
 
 const require = createRequire(import.meta.url);
-const { BLUR_GRACE_MS, CLICK_RACE_MS, RELOAD_MIN_INTERVAL_MS, shouldReloadAfterCrash, shouldHideOnBlur, deferredBlurAction, trayClickAction } = require('./windowPolicy.cjs');
+const {
+  BLUR_GRACE_MS,
+  CLICK_RACE_MS,
+  DOUBLE_CLICK_MS,
+  RELOAD_MIN_INTERVAL_MS,
+  shouldReloadAfterCrash,
+  shouldHideOnBlur,
+  deferredBlurAction,
+  trayClickAction,
+  trayDoubleClickAction,
+} = require('./windowPolicy.cjs');
 
 const base = { now: 1000, shownAt: 0, pinned: false, devToolsOpen: false, inGame: false, visible: true };
 
@@ -59,6 +69,58 @@ describe('trayClickAction', () => {
   });
   it('기록이 없으면 show', () => {
     expect(trayClickAction({ now: 10, visible: false, lastBlurHideAt: -Infinity })).toBe('show');
+  });
+  it('상수: 더블클릭 간격 500ms', () => {
+    expect(DOUBLE_CLICK_MS).toBe(500);
+  });
+  it('트레이로 보인 뒤 499ms 의 클릭은 ignore, 500ms 면 hide', () => {
+    expect(trayClickAction({ now: 1499, visible: true, lastBlurHideAt: -Infinity, lastTrayShowAt: 1000 })).toBe('ignore');
+    expect(trayClickAction({ now: 1500, visible: true, lastBlurHideAt: -Infinity, lastTrayShowAt: 1000 })).toBe('hide');
+  });
+  it('트레이 보임 기록은 숨은 창의 판정을 바꾸지 않음(blur 경합은 그대로)', () => {
+    expect(trayClickAction({ now: 1100, visible: false, lastBlurHideAt: 1000, lastTrayShowAt: 1050 })).toBe('ignore');
+    expect(trayClickAction({ now: 1300, visible: false, lastBlurHideAt: 1000, lastTrayShowAt: 1250 })).toBe('show');
+  });
+});
+
+describe('trayDoubleClickAction', () => {
+  it('숨어 있으면 show, 보이면 keep', () => {
+    expect(trayDoubleClickAction({ visible: false })).toBe('show');
+    expect(trayDoubleClickAction({ visible: true })).toBe('keep');
+  });
+});
+
+// main.js 의 연결을 흉내 낸 더블클릭 차례 시험(click 과 double-click 이 어느 차례로 와도 보인 채 남는지)
+describe('트레이 더블클릭 차례', () => {
+  function simulate(events: Array<[number, 'click' | 'double-click']>) {
+    let visible = false;
+    let lastTrayShowAt = -Infinity;
+    const lastBlurHideAt = -Infinity;
+    for (const [now, kind] of events) {
+      const action = kind === 'click' ? trayClickAction({ now, visible, lastBlurHideAt, lastTrayShowAt }) : trayDoubleClickAction({ visible });
+      if (action === 'show') {
+        visible = true;
+        lastTrayShowAt = now;
+      } else if (action === 'hide') {
+        visible = false;
+      }
+    }
+    return visible;
+  }
+  it('click, click(둘째 클릭도 click 으로 옴)', () => {
+    expect(simulate([[1000, 'click'], [1200, 'click']])).toBe(true);
+  });
+  it('click, double-click', () => {
+    expect(simulate([[1000, 'click'], [1200, 'double-click']])).toBe(true);
+  });
+  it('click, click, double-click', () => {
+    expect(simulate([[1000, 'click'], [1150, 'click'], [1160, 'double-click']])).toBe(true);
+  });
+  it('double-click, click', () => {
+    expect(simulate([[1000, 'double-click'], [1010, 'click']])).toBe(true);
+  });
+  it('간격을 두고 두 번 누르면 전처럼 열고 닫음', () => {
+    expect(simulate([[1000, 'click'], [2000, 'click']])).toBe(false);
   });
 });
 

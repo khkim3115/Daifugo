@@ -114,7 +114,7 @@ function runApp(electron, args, env, timeoutSec) {
       // 끝나는 데 오래 걸리는 때가 있어(실측) 한 번 더 끄고, 그래도 exit 가 오지 않으면 끄는 명령을 알리고 판정으로 넘어감
       giveUp = setTimeout(() => {
         killTree(child);
-        const error = `exit 를 받지 못함. 앱이 남았으면 taskkill //PID ${child.pid} //T //F 로 끔`;
+        const error = `exit 를 받지 못함. 앱이 남았으면 taskkill /PID ${child.pid} /T /F 로 끔`;
         giveUp = setTimeout(() => resolve({ exitCode: null, signal: null, timedOut, error }), KILL_WAIT_MS);
       }, KILL_WAIT_MS);
     }, timeoutSec * 1000);

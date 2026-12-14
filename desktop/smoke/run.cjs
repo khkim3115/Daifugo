@@ -35,10 +35,11 @@ const CLIPBOARD_MS = 3000;
 // 페이지의 writeText 는 OS 클립보드에 닿기 전에 끝나므로 닿기를 기다리는 한도와, 되돌린 뒤 늦은 쓰기가 없는지 다시 읽기까지의 간격
 const CLIPBOARD_LAND_MS = 2000;
 const CLIPBOARD_SETTLE_MS = 300;
-// 루트 밖 탈출(appProtocol.test.ts 의 목록), 없는 파일, 빌드 정보, 다른 호스트.
+// 루트 밖 탈출(appProtocol.test.ts 의 목록을 손으로 옮김, 바꿀 때 함께 고침), 없는 파일, 빌드 정보, 다른 호스트.
 // 실제 요청은 Chromium 이 '..', '%2e%2e' 를 접은 뒤 처리기에 오므로 '/assets/%2e%2e/tray.html' 은 '/tray.html'(200)이 됨.
 // 루트 안 파일로 가는 점 세그먼트 거부는 접히지 않는 '..%2f' 꼴로 봄
 const NOT_FOUND_URLS = Object.freeze([
+  // 아래 둘은 Chromium 이 처리기 앞에서 접어 '/package.json'(색인에 없는 파일)의 404 만 봄. 처리기의 거부는 appProtocol 단위 시험이 봄
   'app://daifugo/../package.json',
   'app://daifugo/%2e%2e/package.json',
   'app://daifugo/assets/..%2f..%2fpackage.json',
@@ -97,6 +98,8 @@ function createSmokeRun(ctx) {
   let watchdog = null;
   /** @type {Awaited<ReturnType<typeof saveClipboard>> | null} 읽어 두고 아직 되돌리지 않은 클립보드 */
   let pendingClipboard = null;
+  /** @type {Promise<{ restored: boolean, error: string | null }> | null} 시작한 되돌리기. 검사의 finally 와 finish 가 같이 써서 한 번만 돎 */
+  let clipboardRestore = null;
   const startedAt = performance.now();
 
   function win() {
@@ -127,6 +130,15 @@ function createSmokeRun(ctx) {
     } catch (err) {
       return { restored: false, error: errorText(err) };
     }
+  }
+
+  /**
+   * 되돌리기를 한 번만 시작하고 같은 약속을 돌려줌(감시 타이머의 finish 와 검사의 finally 가 겹쳐도 한 번)
+   * @param {Awaited<ReturnType<typeof saveClipboard>>} saved
+   */
+  function restoreClipboardOnce(saved) {
+    if (clipboardRestore === null) clipboardRestore = putClipboardBack(saved);
+    return clipboardRestore;
   }
 
   /**
@@ -189,7 +201,7 @@ function createSmokeRun(ctx) {
    */
   async function fetchApp(url, method = 'GET') {
     const res = await withTimeout(ctx.net.fetch(url, { method }), 5000, `net.fetch ${url}`);
-    await res.arrayBuffer();
+    await withTimeout(res.arrayBuffer(), 5000, `net.fetch 본문 ${url}`);
     return res;
   }
 
@@ -342,7 +354,7 @@ function createSmokeRun(ctx) {
       writeError = errorText(err);
     } finally {
       if (clipboard === 'ok' || writeError !== null) landed = await waitClipboardText(marker, CLIPBOARD_LAND_MS);
-      restore = await putClipboardBack(saved);
+      restore = await restoreClipboardOnce(saved);
       pendingClipboard = null;
     }
     const restoreDetail = restore.restored ? { clipboardRestored: true, landed } : { clipboardRestored: false, landed, restoreError: restore.error };
@@ -391,7 +403,7 @@ function createSmokeRun(ctx) {
     return { ok: probe.via === 'worker' && probe.legal === true, detail: JSON.stringify(probe) };
   }
 
-  // 앱 안 탐색 기록은 한 번에 둘(will-frame-navigate, will-navigate)이 남을 수 있어 개수가 아니라 opened 로 판정함
+  // 탐색 가드는 will-frame-navigate, will-redirect 에만 걸려 있음. 판정은 개수가 아니라 opened 로 함
   async function checkNavigation() {
     const list = ctx.records.navigation;
     await evalPage(`location.href = ${JSON.stringify(BLOCKED_URL)}; true`);
@@ -532,7 +544,6 @@ function createSmokeRun(ctx) {
     await runCheck('navigation', checkNavigation);
     await runCheck('tray', checkTray);
     await runCheck('screenshot', checkScreenshot);
-    await runCheck('noNetwork', checkNoNetwork);
     current = 'securityWarnings, consoleErrors';
     try {
       await checkConsole();
@@ -540,6 +551,8 @@ function createSmokeRun(ctx) {
       for (const name of ['securityWarnings', 'consoleErrors']) checks.push({ name, ok: false, detail: `오류: ${errorText(err)}` });
     }
     await runCheck('loginItem', checkLoginItem);
+    // 장벽, 로그인 항목 단계가 낸 요청까지 보도록 결과를 쓰기 직전에 판정함
+    await runCheck('noNetwork', checkNoNetwork);
   }
 
   /**
@@ -558,7 +571,7 @@ function createSmokeRun(ctx) {
       writeAndQuit();
       return;
     }
-    putClipboardBack(pending).then((restore) => {
+    restoreClipboardOnce(pending).then((restore) => {
       if (!restore.restored) checks.push({ name: 'runner', ok: false, detail: `클립보드 되돌리기 실패: ${restore.error}` });
       writeAndQuit();
     });
@@ -607,7 +620,7 @@ function createSmokeRun(ctx) {
 }
 
 /**
- * Task 8 의 플랫폼별 메뉴 라벨(trayMenu.test.ts 와 같은 목록). Windows 는 '열기' 가 없음
+ * Task 8 의 플랫폼별 메뉴 라벨(trayMenu.test.ts 의 목록을 손으로 옮김, 바꿀 때 함께 고침). Windows 는 '열기' 가 없음
  * @param {string} platform
  * @param {string} version
  * @returns {string[]}

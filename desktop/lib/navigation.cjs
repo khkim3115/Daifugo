@@ -25,7 +25,7 @@ function createNavigationGuards({ open, record }) {
     if (typeof record === 'function') settle(record, entry);
   };
 
-  // will-navigate. url 은 위치 인자(deprecated)가 있으면 그것, 없으면 details 이벤트의 event.url
+  // will-frame-navigate, will-redirect 처리기. url 은 위치 인자(옛 will-navigate 꼴)가 있으면 그것, 없으면 details 이벤트의 event.url
   function willNavigate(event, url) {
     let target = '';
     if (typeof url === 'string') target = url;

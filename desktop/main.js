@@ -36,7 +36,7 @@ const { parseSmokeArgs } = require('./lib/smokeArgs.cjs');
 const { isLocalRequest } = require('./lib/smokeResult.cjs');
 const { parseTrayBuild } = require('./lib/trayBuildInfo.cjs');
 const { buildTrayMenuTemplate } = require('./lib/trayMenu.cjs');
-const { BLUR_GRACE_MS, deferredBlurAction, shouldReloadAfterCrash, shouldHideOnBlur, trayClickAction } = require('./lib/windowPolicy.cjs');
+const { BLUR_GRACE_MS, deferredBlurAction, shouldReloadAfterCrash, shouldHideOnBlur, trayClickAction, trayDoubleClickAction } = require('./lib/windowPolicy.cjs');
 const { trayWindowPreferences } = require('./lib/windowPrefs.cjs');
 
 /** @typedef {import('./lib/settings.cjs').Settings} Settings */
@@ -103,6 +103,8 @@ let lastCrashReloadAt = -Infinity;
 let showReason = null;
 /** blur 로 숨긴 때. 트레이 좌클릭 경합 판정에 씀 */
 let lastBlurHideAt = -Infinity;
+/** 트레이 클릭, 더블클릭으로 보인 때. 더블클릭의 둘째 클릭이 바로 숨기지 않게 씀 */
+let lastTrayShowAt = -Infinity;
 /** @type {ReturnType<typeof setTimeout> | null} 유예 안에서 삼킨 blur 를 유예 뒤 한 번 더 보는 타이머 */
 let deferredBlurTimer = null;
 /** @type {Rect | null} 마지막 배치(또는 받아들인 사용자 이동) 뒤 getBounds() 로 읽은 창 사각형. 사용자 조작 판별의 기준 */
@@ -305,13 +307,12 @@ function guardSession() {
 /**
  * 모든 webContents(트레이 창, DevTools 등)에 탐색 가드를 검. open, record 는 부를 때 hooks 를 읽음.
  * will-frame-navigate 와 will-redirect 는 details 이벤트 하나만 넘김(가드가 event.url 을 읽음).
- * 메인 프레임 탐색은 will-frame-navigate 가 먼저 오고 막으면 will-navigate 는 오지 않음
+ * will-frame-navigate 는 메인 프레임과 하위 프레임 탐색에 모두 오므로 will-navigate 는 걸지 않음(허용 탐색이 두 번 기록되지 않게)
  * @param {import('electron').WebContents} contents
  */
 function guardWebContents(contents) {
   const guards = createNavigationGuards({ open: (href) => openExternal(href), record: (entry) => recordEntry(entry) });
   contents.on('will-frame-navigate', (details) => guards.willNavigate(details));
-  contents.on('will-navigate', guards.willNavigate);
   contents.on('will-redirect', (details) => guards.willNavigate(details));
   contents.setWindowOpenHandler(guards.windowOpen);
   contents.on('will-attach-webview', guards.willAttachWebview);
@@ -540,6 +541,7 @@ function createTray() {
   tray.setToolTip(WINDOW_TITLE);
   if (process.platform === 'win32') {
     tray.on('click', () => onTrayClick());
+    tray.on('double-click', () => onTrayDoubleClick());
     tray.on('right-click', () => onTrayRightClick());
   }
   refreshTrayMenu();
@@ -583,13 +585,27 @@ function onTrayRightClick() {
   tray.popUpContextMenu(Menu.buildFromTemplate(/** @type {any} */ (buildMenuTemplate())));
 }
 
-/** Windows 좌클릭. 보이면 숨기고, blur 로 숨긴 직후면 무시하고(그 클릭이 낳은 blur), 그 밖은 보임 */
+/** Windows 좌클릭. 트레이로 보인 직후면 무시하고(더블클릭의 둘째 클릭), 보이면 숨기고, blur 로 숨긴 직후면 무시하고(그 클릭이 낳은 blur), 그 밖은 보임 */
 function onTrayClick() {
   const win = liveWindow();
   if (win === null) return;
-  const action = trayClickAction({ now: performance.now(), visible: shownIntent && win.isVisible(), lastBlurHideAt });
+  const now = performance.now();
+  const action = trayClickAction({ now, visible: shownIntent && win.isVisible(), lastBlurHideAt, lastTrayShowAt });
   if (action === 'hide') hideWindow('toggle');
-  else if (action === 'show') showWindow('tray');
+  else if (action === 'show') {
+    lastTrayShowAt = now;
+    showWindow('tray');
+  }
+}
+
+/** Windows 더블클릭. 숨어 있으면 보이고 보이면 그대로 둠(숨기지 않음) */
+function onTrayDoubleClick() {
+  const win = liveWindow();
+  if (win === null) return;
+  if (trayDoubleClickAction({ visible: shownIntent && win.isVisible() }) === 'show') {
+    lastTrayShowAt = performance.now();
+    showWindow('tray');
+  }
 }
 
 /**

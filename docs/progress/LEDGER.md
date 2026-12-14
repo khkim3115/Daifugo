@@ -27,17 +27,19 @@
   - 로컬 스모크는 2~4초 동안 OS 포커스를 씀. 그동안 다른 창을 누르면 permissions, tray, screenshot 이 실패할 수 있음(로컬에서 25번에 1번쯤 봄)
 - 남긴 작은 것(마지막 리뷰에서 볼 것. 업무 PC 절의 목록에 더함)
   - Task 9: 크기 변경 판정과 저장 크기 고르기, blur 유예 판단이 main.js 안에 있음(lib 순수 함수와 시험으로 옮길 만함), 응답 헤더 조립은 글자 시험만 받음, stripComments 가 `channels.test.ts`, `mainSource.test.ts` 에 중복, main.js 900줄
-  - Task 10: `run.cjs` 709줄(대기 도우미를 따로 빼도 됨), fetchApp 의 본문 읽기에 시간 제한 없음, tray 검사의 clickShows 는 재시도 없음, `isLocalRequest` 가 판정 모듈에 있어 일반 실행도 `smokeResult.cjs` 를 읽음, 손으로 옮긴 목록(NOT_FOUND_URLS, expectedMenuLabels)에 사본이라는 주석 없음, noNetwork 검사 뒤에 난 요청은 판정 안 함, 런처에 SIGINT 처리 없음(Ctrl+C 면 임시 폴더가 남을 수 있음), 감시 타이머의 클립보드 되돌리기와 permissions 의 되돌리기가 겹칠 수 있음(이미 실패한 실행에서만), 전체 시험 출력에 `scripts/df-ai-bundle.test.ts` 의 stderr 한 줄(전부터 있음)
-  - Task 11: `botHandler.test.ts` 의 기존 시험 이름 '배포 주소와 로컬 개발 주소만 허용' 이 트레이 출처를 말하지 않음, CORS 거절 경우가 `app://other` 하나뿐
-  - Task 12: `if-no-files-found: warn` 은 기본값(명시만 함), Electron 캐시는 잡이 성공할 때만 저장(첫 실패 뒤에는 다음 실행이 다시 받음), ci.yml 주석의 '필수 검사 16개' 가 고정 글자
-  - 확인 안 함(`desktop/README.md` '확인 안 함, 알려진 한계'): Windows 트레이 더블클릭, macOS 갈래(Edit 메뉴, dock, activate, 템플릿 아이콘, '열기'), 스모크 POSIX 갈래(TMPDIR, SIGKILL), 10초 안에 렌더러가 두 번 죽으면 빈 창
+  - Task 10: `run.cjs` 709줄(대기 도우미를 따로 빼도 됨), tray 검사의 clickShows 는 재시도 없음, `isLocalRequest` 가 판정 모듈에 있어 일반 실행도 `smokeResult.cjs` 를 읽음, 런처에 SIGINT 처리 없음(Ctrl+C 면 임시 폴더가 남을 수 있음), 전체 시험 출력에 `scripts/df-ai-bundle.test.ts` 의 stderr 한 줄(전부터 있음)
+    - 최종 리뷰 수정에서 해결: fetchApp 본문 읽기 시간 제한, 손으로 옮긴 목록(NOT_FOUND_URLS, expectedMenuLabels)의 사본 주석, noNetwork 를 맨 뒤로 옮겨 장벽과 로그인 항목 단계의 요청도 판정, 감시 타이머와 permissions 의 클립보드 되돌리기를 한 번으로 묶음
+  - Task 11: CORS 거절 경우가 `app://other` 하나뿐. 시험 이름이 트레이 출처를 말하지 않던 것은 최종 리뷰 수정에서 해결
+  - Task 12: `if-no-files-found: warn` 은 기본값(명시만 함), Electron 캐시는 잡이 성공할 때만 저장(첫 실패 뒤에는 다음 실행이 다시 받음). ci.yml 주석의 고정 개수는 최종 리뷰 수정에서 뺌
+  - 확인 안 함(`desktop/README.md` '확인 안 함, 알려진 한계'): Windows 트레이 더블클릭 손 확인(코드는 최종 리뷰 수정에서 처리함), macOS 갈래(Edit 메뉴, dock, activate, 템플릿 아이콘, '열기'), 스모크 POSIX 갈래(TMPDIR, SIGKILL), 10초 안에 렌더러가 두 번 죽으면 빈 창
 - 남은 일(사용자 확인 지점)
   1. df-ai 재배포 승인. `npm run build:ai` 를 다시 하고 sha256 이 위 값과 같은지 본 뒤 CLAUDE.md '배포 절차'대로 배포하고 받은 내용의 sha256 을 대조함
   2. 손 확인: 실제 값으로 빌드한 트레이 앱(이 PC 는 `.env.local` 을 먼저 만듦)을 방장으로, AI 만 넣은 방에서 한 판. 사용자가 트레이 앱에서 누르고 Claude 가 df-ai 로그(200)를 봄
-  3. 트레이 아이콘 더블클릭 손 확인
-  4. 브랜치 전체 리뷰(code-review medium, `main...feat/9-tray-app`). 확정된 것은 고치고 시험과 스모크를 다시 돌림
+  3. 트레이 아이콘 더블클릭 손 확인(더블클릭이 창을 연 채 두는지)
+  4. ~~브랜치 전체 리뷰~~ 끝남. 아래 '최종 리뷰 수정' 줄
   5. main squash 머지와 Pages 배포 확인(웹 홈 동작 그대로)
   6. #9 닫기 여부(남은 일이 있으면 `Refs #9`)
+- 최종 리뷰 수정(한 커밋 `fix(desktop): 최종 리뷰 지적(...)`): 트레이 더블클릭이 창을 연 채 둠(`windowPolicy.cjs` trayClickAction 의 500ms, trayDoubleClickAction), 작은 화면에서 최소 크기로 배치하고 위쪽 가장자리를 작업영역 안에 둠(`position.cjs`), 탐색 가드를 will-frame-navigate 하나로(허용 탐색 중복 기록 없앰), `src/tray/main.tsx` 의 스모크 판정을 `?smoke` 정확 비교로, 런처의 taskkill 안내 글, 스모크 정리(위 해결 표시). typecheck, vitest 40 파일 402개, build, build:tray, 스모크 16/16 verdict ok
 - 다음: 위 확인 지점, 그 뒤 ⑩ 트레이 앱 배포(#10)
 
 ## 2026-12-14 업무 PC (⑨ 트레이 앱, 진행 중)

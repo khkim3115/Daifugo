@@ -5,6 +5,8 @@
 const BLUR_GRACE_MS = 300;
 /** blur 로 숨긴 뒤 이 시간(ms) 안의 트레이 클릭은 무시함 */
 const CLICK_RACE_MS = 250;
+/** 트레이 클릭으로 보인 뒤 이 시간(ms) 안의 클릭은 더블클릭의 둘째 클릭으로 보고 무시함(Windows 기본 더블클릭 간격) */
+const DOUBLE_CLICK_MS = 500;
 /** 자동으로 다시 읽은 뒤 이 시간(ms) 안에 또 죽으면 더 읽지 않음(죽고 읽기 반복 방지) */
 const RELOAD_MIN_INTERVAL_MS = 10000;
 
@@ -28,14 +30,25 @@ function deferredBlurAction({ visible, focused, pinned, devToolsOpen, inGame }) 
 }
 
 /**
- * 트레이 좌클릭 판정. 보이면 hide, blur 로 숨긴 직후(250ms 미만)면 ignore, 그 밖은 show
- * @param {{ now: number, visible: boolean, lastBlurHideAt: number }} s
+ * 트레이 좌클릭 판정. 트레이로 보인 직후(500ms 미만)면 ignore(더블클릭의 둘째 클릭), 보이면 hide,
+ * blur 로 숨긴 직후(250ms 미만)면 ignore, 그 밖은 show
+ * @param {{ now: number, visible: boolean, lastBlurHideAt: number, lastTrayShowAt?: number }} s
  * @returns {'show' | 'hide' | 'ignore'}
  */
-function trayClickAction({ now, visible, lastBlurHideAt }) {
+function trayClickAction({ now, visible, lastBlurHideAt, lastTrayShowAt = -Infinity }) {
+  if (visible && now - lastTrayShowAt < DOUBLE_CLICK_MS) return 'ignore';
   if (visible) return 'hide';
   if (now - lastBlurHideAt < CLICK_RACE_MS) return 'ignore';
   return 'show';
+}
+
+/**
+ * 트레이 더블클릭 판정. 늘 보이는 쪽으로 감(숨기지 않음). click 과 double-click 이 어느 차례로 와도 창이 보인 채 남음
+ * @param {{ visible: boolean }} s
+ * @returns {'show' | 'keep'}
+ */
+function trayDoubleClickAction({ visible }) {
+  return visible ? 'keep' : 'show';
 }
 
 /**
@@ -48,4 +61,14 @@ function shouldReloadAfterCrash({ reason, now, lastReloadAt }) {
   return now - lastReloadAt >= RELOAD_MIN_INTERVAL_MS;
 }
 
-module.exports = { BLUR_GRACE_MS, CLICK_RACE_MS, RELOAD_MIN_INTERVAL_MS, shouldReloadAfterCrash, shouldHideOnBlur, deferredBlurAction, trayClickAction };
+module.exports = {
+  BLUR_GRACE_MS,
+  CLICK_RACE_MS,
+  DOUBLE_CLICK_MS,
+  RELOAD_MIN_INTERVAL_MS,
+  shouldReloadAfterCrash,
+  shouldHideOnBlur,
+  deferredBlurAction,
+  trayClickAction,
+  trayDoubleClickAction,
+};

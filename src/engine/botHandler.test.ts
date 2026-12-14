@@ -89,7 +89,7 @@ describe('df-ai 처리', () => {
 });
 
 describe('CORS', () => {
-  it('배포 주소와 로컬 개발 주소만 허용', () => {
+  it('배포 주소, 로컬 개발 주소, 트레이 앱 주소만 허용', () => {
     for (const o of ['https://khkim3115.github.io', 'http://localhost:5173', 'http://localhost:4173']) {
       expect(corsHeaders(o)['Access-Control-Allow-Origin']).toBe(o);
     }

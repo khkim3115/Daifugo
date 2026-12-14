@@ -36,7 +36,7 @@ jobs:
       # 트레이 앱 렌더러 번들이 만들어지는지(값 없이 빌드함, 위 웹 빌드와 같음)
       - run: npm run build:tray
 
-  # Windows 에서 트레이 앱을 실제로 띄워 필수 검사 16개를 돌림
+  # Windows 에서 트레이 앱을 실제로 띄워 필수 검사를 돌림
   tray-smoke:
     runs-on: windows-latest
     timeout-minutes: 15

@@ -24,20 +24,22 @@ function isEmptyRect(r) {
 }
 
 /**
- * 작업영역에서 여백 두 배를 뺀 크기를 넘지 않게 줄임(MIN_SIZE 보다 작아질 수 있음)
+ * 작업영역에서 여백 두 배를 뺀 크기를 넘지 않게 줄이되 MIN_SIZE 보다 작게 하지 않음.
+ * 창의 minWidth, minHeight 와 같은 값이라 Electron 이 배치 뒤에 창을 키우지 않음(작은 화면에서는 작업영역보다 클 수 있음)
  * @param {Size} size
  * @param {Rect} workArea
  * @returns {Size}
  */
 function fitSize(size, workArea) {
   return {
-    width: Math.max(1, Math.min(size.width, workArea.width - MARGIN * 2)),
-    height: Math.max(1, Math.min(size.height, workArea.height - MARGIN * 2)),
+    width: Math.max(MIN_SIZE.width, Math.min(size.width, workArea.width - MARGIN * 2)),
+    height: Math.max(MIN_SIZE.height, Math.min(size.height, workArea.height - MARGIN * 2)),
   };
 }
 
 /**
- * 한 축을 [시작 + 여백, 끝 - 길이 - 여백] 안으로 넣음. 구간이 뒤집히면 시작쪽이 이김
+ * 한 축을 [시작 + 여백, 끝 - 길이 - 여백] 안으로 넣음. 여백까지는 안 들어가면(구간이 뒤집힘) 끝쪽 여백부터 줄이고,
+ * 작업영역보다 길면 시작에 붙임(위쪽, 왼쪽 가장자리는 늘 작업영역 안)
  * @param {number} value
  * @param {number} origin
  * @param {number} extent
@@ -47,6 +49,7 @@ function fitSize(size, workArea) {
 function clampAxis(value, origin, extent, length) {
   const min = origin + MARGIN;
   const max = origin + extent - length - MARGIN;
+  if (max < min) return Math.max(origin, Math.min(min, origin + extent - length));
   return Math.max(min, Math.min(value, max));
 }
 
