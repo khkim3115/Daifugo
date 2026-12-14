@@ -90,6 +90,17 @@ export function isNewerRoom(cur: RoomRow | null, next: RoomRow): boolean {
   return cur === null || cur.id !== next.id || next.version >= cur.version;
 }
 
+/** 대기실에서 누가 나갔는지. 서버(df_leave_room)가 이때 대기실 채팅을 지우므로 클라이언트도 비우고 다시 읽음 */
+export function lobbyChatWiped(cur: RoomRow | null, next: RoomRow): boolean {
+  return (
+    cur !== null &&
+    cur.id === next.id &&
+    next.status === 'lobby' &&
+    next.event_seq !== cur.event_seq &&
+    (next.last_events ?? []).some((e) => e.type === 'leave')
+  );
+}
+
 /** 서버 오류를 화면 문구로 */
 export function errorText(raw: string): string {
   const table: [string, string][] = [

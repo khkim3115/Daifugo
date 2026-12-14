@@ -19,13 +19,21 @@ export function toChatMessage(row: unknown): ChatMessage | null {
 }
 
 /** id 로 합치고 오래된 것부터 정렬, 최근 CHAT_KEEP 개만 둠. added 는 새로 들어온 개수 */
-export function mergeMessages(cur: readonly ChatMessage[], incoming: readonly ChatMessage[]): { messages: ChatMessage[]; added: number } {
+export function mergeMessages(
+  cur: readonly ChatMessage[],
+  incoming: readonly ChatMessage[],
+  myUserId: string | null = null,
+): { messages: ChatMessage[]; added: number; addedOthers: number } {
   const byId = new Map(cur.map((m) => [m.id, m]));
   let added = 0;
+  let addedOthers = 0;
   for (const m of incoming) {
-    if (!byId.has(m.id)) added++;
+    if (!byId.has(m.id)) {
+      added++;
+      if (m.user_id !== myUserId) addedOthers++;
+    }
     byId.set(m.id, m);
   }
   const messages = [...byId.values()].sort((a, b) => a.id - b.id).slice(-CHAT_KEEP);
-  return { messages, added };
+  return { messages, added, addedOthers };
 }

@@ -58,6 +58,7 @@ export function SoloGame() {
       onLeave={st.quit}
       onNext={st.nextRound}
       leaveLabel="그만하기"
+      leaveNote="그만두면 이번 세션 점수는 남지 않습니다."
     />
   );
 }

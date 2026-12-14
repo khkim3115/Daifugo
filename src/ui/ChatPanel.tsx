@@ -11,6 +11,7 @@ export function ChatPanel({ defaultOpen = false }: { defaultOpen?: boolean }) {
   const [open, setOpen] = useState(defaultOpen);
   const [text, setText] = useState('');
   const listRef = useRef<HTMLDivElement>(null);
+  const sendingRef = useRef(false);
 
   useEffect(() => {
     if (!open) return;
@@ -37,7 +38,17 @@ export function ChatPanel({ defaultOpen = false }: { defaultOpen?: boolean }) {
             className="chat-form"
             onSubmit={async (e) => {
               e.preventDefault();
-              if (await sendChat(text)) setText('');
+              const sent = text;
+              // 보내는 중에는 다시 보내지 않음(엔터 두 번)
+              if (sendingRef.current || !sent.trim()) return;
+              sendingRef.current = true;
+              setText('');
+              try {
+                // 실패하면 그사이 새로 친 글이 없을 때만 되돌림
+                if (!(await sendChat(sent))) setText((cur) => cur || sent);
+              } finally {
+                sendingRef.current = false;
+              }
             }}
           >
             <input value={text} maxLength={CHAT_MAX_LEN} placeholder="메시지" aria-label="채팅 메시지" onChange={(e) => setText(e.target.value)} />

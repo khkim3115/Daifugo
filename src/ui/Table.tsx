@@ -58,13 +58,28 @@ interface Props {
   onLeave: () => void;
   onNext?: () => void;
   leaveLabel?: string;
+  /** 게임 중 나가기를 누르면 보이는 확인 문구 */
+  leaveNote?: string;
   /** 온라인이면 채팅 패널 */
   extra?: ReactNode;
 }
 
-export function Table({ view, onPlay, onPass, onExchange, onLeave, onNext, leaveLabel = '나가기', extra }: Props) {
+export function Table({
+  view,
+  onPlay,
+  onPass,
+  onExchange,
+  onLeave,
+  onNext,
+  leaveLabel = '나가기',
+  leaveNote = '나가면 이번 판은 자동으로 두고 다음 판부터 빠집니다.',
+  extra,
+}: Props) {
   const { config, field, hand, seats, mySeat } = view;
   const [selected, setSelected] = useState<number[]>([]);
+  // 게임 중 나가기는 한 번 더 물음(잘못 누름 방지)
+  const [confirmLeave, setConfirmLeave] = useState(false);
+  const inGame = view.phase === 'playing' || view.phase === 'exchange' || view.phase === 'round_end';
   const sorted = useMemo(() => sortedHand(hand), [hand]);
   const myTurn = view.phase === 'playing' && view.turn === mySeat && !view.sending;
   const plays = useMemo<Play[]>(() => (myTurn ? legalPlays(hand, field, config) : []), [myTurn, hand, field, config]);
@@ -97,9 +112,21 @@ export function Table({ view, onPlay, onPass, onExchange, onLeave, onNext, leave
     <main className="page table">
       <header className="room-head">
         <RuleBadges config={config} rounds={{ now: view.roundNo, total: view.roundsTotal }} turnSeconds={view.turnSeconds || undefined} />
-        <button type="button" className="ghost" onClick={onLeave}>
-          {leaveLabel}
-        </button>
+        {confirmLeave ? (
+          <span className="leave-confirm" role="group" aria-label="나가기 확인">
+            <span>{leaveNote}</span>
+            <button type="button" className="primary" onClick={onLeave}>
+              {leaveLabel}
+            </button>
+            <button type="button" className="ghost" onClick={() => setConfirmLeave(false)}>
+              취소
+            </button>
+          </span>
+        ) : (
+          <button type="button" className="ghost" onClick={() => (inGame ? setConfirmLeave(true) : onLeave())}>
+            {leaveLabel}
+          </button>
+        )}
       </header>
 
       <section className="state-chips" aria-label="지금 상태">

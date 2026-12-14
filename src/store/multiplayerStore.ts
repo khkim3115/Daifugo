@@ -10,7 +10,7 @@ import type { RoomMode, RuleOptions } from '../core/rules';
 import { describeEvent } from '../core/view';
 import { CHAT_COLUMNS, CHAT_KEEP, type ChatMessage, mergeMessages, toChatMessage } from '../lib/chat';
 import { loadSupabase } from '../lib/loadSupabase';
-import { type ExchangeRow, type PlayerRow, ROOM_COLUMNS, type RoomRow, errorText, isNewerRoom } from './mpModel';
+import { type ExchangeRow, type PlayerRow, ROOM_COLUMNS, type RoomRow, errorText, isNewerRoom, lobbyChatWiped } from './mpModel';
 
 const POLL_MS = 4000;
 const NICK_KEY = 'df_nickname';
@@ -124,18 +124,25 @@ export const useMultiplayerStore = create<MpState>((set, get) => {
     if (!isNewerRoom(cur, next)) return;
     const changed = !cur || cur.version !== next.version || cur.id !== next.id;
     if (cur === null || cur.id !== next.id) shown = { seq: next.event_seq, count: next.last_events?.length ?? 0 };
-    set({ room: next });
+    const wiped = lobbyChatWiped(cur, next);
+    set(wiped ? { room: next, ...NO_CHAT } : { room: next });
     if (changed) {
       pushToasts(next);
       void loadPrivate(next.id);
+    }
+    if (wiped) {
+      chatLoadedFor = null;
+      void loadChat(next.id);
     }
   }
 
   function addChat(incoming: ChatMessage[], countAsNew: boolean) {
     set((s) => {
-      const { messages, added } = mergeMessages(s.messages, incoming);
+      const { messages, added, addedOthers } = mergeMessages(s.messages, incoming, s.myUserId);
       if (added === 0) return s;
-      return { messages, chatCount: s.chatCount + added, chatSeen: countAsNew ? s.chatSeen : s.chatSeen + added };
+      // 내가 쓴 메시지는 읽은 것으로 셈
+      const unseen = countAsNew ? addedOthers : 0;
+      return { messages, chatCount: s.chatCount + added, chatSeen: s.chatSeen + added - unseen };
     });
   }
 

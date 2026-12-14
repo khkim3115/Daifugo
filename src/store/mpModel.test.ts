@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { canBeat, legalPlays } from '../core/play';
 import { cards } from '../core/testkit';
-import { type RoomRow, configFromRoom, errorText, fieldFromRoom, isNewerRoom, secondsLeft } from './mpModel';
+import { type RoomRow, configFromRoom, errorText, fieldFromRoom, isNewerRoom, lobbyChatWiped, secondsLeft } from './mpModel';
 
 const base: RoomRow = {
   id: 'r1',
@@ -59,6 +59,16 @@ describe('방 행 → 규칙 엔진', () => {
     expect(isNewerRoom(base, { ...base, version: 6 })).toBe(true);
     expect(isNewerRoom(base, { ...base, id: 'r2', version: 1 })).toBe(true);
     expect(isNewerRoom(null, base)).toBe(true);
+  });
+
+  it('대기실에서 누가 나가면 채팅을 다시 읽음 (서버가 대기실 채팅을 지움)', () => {
+    const lobby = { ...base, status: 'lobby' as const, event_seq: 3, last_events: [] };
+    const left = { ...lobby, event_seq: 4, last_events: [{ type: 'leave', seat: 1 }] };
+    expect(lobbyChatWiped(lobby, left)).toBe(true);
+    expect(lobbyChatWiped(lobby, { ...left, status: 'playing' as const })).toBe(false);
+    expect(lobbyChatWiped(left, { ...left, version: left.version + 1 })).toBe(false);
+    expect(lobbyChatWiped(null, left)).toBe(false);
+    expect(lobbyChatWiped(lobby, { ...left, id: 'r2' })).toBe(false);
   });
 
   it('오류 문구', () => {
