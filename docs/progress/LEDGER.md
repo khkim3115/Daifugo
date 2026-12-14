@@ -2,6 +2,13 @@
 
 세션마다 한 절. 무엇을 했고, 어디서 멈췄고, 다음에 무엇을 할지 적음. 최신이 위.
 
+## 2026-12-14 업무 PC (⑥ 온라인 AI 자리)
+
+- 설계 승인 뒤 feat/6-online-ai 에서 구현: 봇 view 변환과 수 고르기(src/engine/botTurn.ts), df-ai 처리기와 진입점(botHandler.ts, supabase/functions/df-ai), 마이그레이션 3(`20261214150000_df_bots`: bot_level, df_add_bot, df_remove_bot, df_bot_view, df_bot_act, 사람만 세는 df_leave_room, df_send_chat advisory lock), 대기실 AI 추가와 빼기, 봇 차례 df-ai 호출, 자리 AI 표시
+- 시험: vitest(봇 수가 실제 판에서 규칙에 맞음, df-ai 처리 분기, 묶음을 가짜 Deno 로 돌려 키 헤더와 CORS 확인, 호출 시점), test:sql(봇 넣고 빼기, 봇 손패 RLS, 사람과 봇이 섞인 세션 매 행동 대조, 늦은 version 무시, 나가기와 방장 승계, 권한 매트릭스)
+- 어려움 AI 한 수 계산은 최대 약 0.2초(이 PC). Edge Function CPU 한도 2초 안
+- 다음: 서버 적용(마이그레이션 3 승인), df-ai 배포 승인, 실서버 시험, 리뷰 1회, main squash 머지
+
 ## 2026-12-14 업무 PC
 
 - ③ Supabase(#3, feat/3-supabase): df_ 테이블 5개, 손패 RLS, 서버 규칙 plpgsql, 공개 RPC, PGlite 대조(`npm run test:sql`, 깊은 모드 약 7.5분 통과). 마이그레이션 1, 2 를 사용자가 대시보드로 적용함. 스냅샷, 권한 매트릭스, 정의 해시(`npm run sql:defs`) 확인 끝
