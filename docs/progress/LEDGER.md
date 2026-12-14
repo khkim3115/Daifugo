@@ -9,6 +9,7 @@
 - 허브 preview 확인: 다크, 라이트, 2열(다섯 카드 236x456)과 1열(375px, 가로 넘침 없음). 배포(Pages run 성공) 뒤 https://khkim3115.github.io/ 에서 카드, 아이콘, 소개, 태그 확인, 플레이가 같은 탭으로 /Daifugo/ 로 감, 콘솔 오류 없음. 배포본 아이콘 blob 도 같음
 - Daifugo feat/8-hub-link: 홈 제목 위 '← 보드게임 모음' 링크(`src/lib/display.ts` 의 HUB_URL, isStandalone 시험 5개, `useStandalone` 훅). 설치한 앱에서는 숨김. 홈에만 둠(판 도중 이탈 방지)
 - 리뷰 1회(code-review medium, 브랜치 전체): 확정 버그 없음. 고친 것: 방 만들기와 참가 요청 중에는 링크를 막음(aria-disabled). 설치한 앱에서 숨는지는 시험으로만 확인함(이 브라우저에서 display-mode 를 바꿔 볼 수 없음)
+- main squash 머지(Pages 배포), 사용자 확인 뒤 이슈 #8 닫음
 - 다음: ⑨ 트레이 앱(Electron, desktop/). 트레이 앱을 내면 허브 카드 tags 에 '트레이 앱' 추가
 
 ## 2026-12-14 업무 PC (⑥ 온라인 AI 자리)

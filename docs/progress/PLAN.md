@@ -14,7 +14,7 @@
 | ⑤ | #5 | GitHub Pages 배포 (deploy.yml, repo Variables, Pages 설정) | 완료 (Variables, Pages 설정, 배포본에서 방 만들기와 Realtime 연결 확인) |
 | ⑥ | #6 | 혼자 하기: 사람 1명과 AI 2~5명, Web Worker. 온라인 빈자리 AI 는 설계안을 보이고 물음 | 완료 (온라인 AI 자리: 마이그레이션 3 서버 적용, df-ai 배포, 실서버 시험 통과, main 머지, 이슈 닫음) |
 | ⑦ | #7 | 채팅 (df_chat 테이블, df_send_chat RPC) | 완료 (서버 적용, main 머지) |
-| ⑧ | #8 | PWA, 보드게임 허브 등록 (허브 레포 khkim3115.github.io) | 완료 (PWA main 머지, 허브 카드 등록과 배포 확인, 홈 '보드게임 모음' 링크) |
+| ⑧ | #8 | PWA, 보드게임 허브 등록 (허브 레포 khkim3115.github.io) | 완료 (PWA main 머지, 허브 카드 등록과 배포 확인, 홈 '보드게임 모음' 링크, main 머지, 이슈 닫음) |
 | ⑨ | #9 | 트레이 앱 (Electron, desktop/) | 대기 |
 
 2026-12-14 ③④⑥⑧⑦ 을 이 순서로 main 에 squash 머지함(⑥, ⑧ 은 남은 일이 있어 이슈를 열어 둠). 작업 브랜치는 원격에 남김
