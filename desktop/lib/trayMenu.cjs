@@ -1,0 +1,87 @@
+'use strict';
+// 트레이 우클릭 메뉴 템플릿. Electron MenuItemConstructorOptions 모양의 객체 배열만 만듦(Menu 는 main 이 만듦). electron 을 require 하지 않음
+// 체크박스 click 은 Electron 이 이미 뒤집어 둔 item.checked 를 원하는 값으로 씀
+
+const TRAY_LABELS = Object.freeze({
+  open: '열기',
+  autostart: '자동 실행',
+  pin: '창 고정',
+  resetPosition: '위치 초기화',
+  web: '웹에서 열기',
+  feedback: '의견 보내기',
+  quit: '종료',
+});
+
+/**
+ * 맨 위 버전 줄
+ * @param {string} version
+ * @returns {string}
+ */
+function titleLabel(version) {
+  return `대부호 ${version}`;
+}
+
+/**
+ * @typedef {object} TrayMenuState
+ * @property {string} platform
+ * @property {string} version
+ * @property {boolean} autostart
+ * @property {boolean} canAutostart
+ * @property {boolean} pinned
+ * @property {boolean} hasSavedBounds
+ *
+ * @typedef {object} TrayMenuActions
+ * @property {() => void} open
+ * @property {(on: boolean) => void} toggleAutostart
+ * @property {(on: boolean) => void} togglePin
+ * @property {() => void} resetPosition
+ * @property {() => void} openWeb
+ * @property {() => void} openFeedback
+ * @property {() => void} quit
+ */
+
+/**
+ * 메뉴 템플릿. Windows 는 아이콘 클릭이 열기라 '열기' 가 없음
+ * @param {TrayMenuState} state
+ * @param {TrayMenuActions} actions
+ * @returns {Array<Record<string, unknown>>}
+ */
+function buildTrayMenuTemplate(state, actions) {
+  /** @type {Array<Record<string, unknown>>} */
+  const template = [{ label: titleLabel(state.version), enabled: false }];
+  if (state.platform !== 'win32') template.push({ label: TRAY_LABELS.open, click: () => actions.open() });
+  template.push(
+    { type: 'separator' },
+    {
+      label: TRAY_LABELS.autostart,
+      type: 'checkbox',
+      checked: state.autostart,
+      enabled: state.canAutostart,
+      click: (/** @type {{ checked: boolean }} */ item) => actions.toggleAutostart(item.checked),
+    },
+    {
+      label: TRAY_LABELS.pin,
+      type: 'checkbox',
+      checked: state.pinned,
+      click: (/** @type {{ checked: boolean }} */ item) => actions.togglePin(item.checked),
+    },
+    { label: TRAY_LABELS.resetPosition, enabled: state.hasSavedBounds, click: () => actions.resetPosition() },
+    { type: 'separator' },
+    { label: TRAY_LABELS.web, click: () => actions.openWeb() },
+    { label: TRAY_LABELS.feedback, click: () => actions.openFeedback() },
+    { type: 'separator' },
+    { label: TRAY_LABELS.quit, click: () => actions.quit() },
+  );
+  return template;
+}
+
+/**
+ * 템플릿의 라벨 목록. 구분선은 '-'
+ * @param {Array<Record<string, unknown>>} template
+ * @returns {string[]}
+ */
+function menuLabels(template) {
+  return template.map((item) => (item.type === 'separator' ? '-' : String(item.label)));
+}
+
+module.exports = { TRAY_LABELS, titleLabel, buildTrayMenuTemplate, menuLabels };
