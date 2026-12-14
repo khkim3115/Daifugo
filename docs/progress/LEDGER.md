@@ -33,9 +33,9 @@
   - Task 12: `if-no-files-found: warn` 은 기본값(명시만 함), Electron 캐시는 잡이 성공할 때만 저장(첫 실패 뒤에는 다음 실행이 다시 받음). ci.yml 주석의 고정 개수는 최종 리뷰 수정에서 뺌
   - 확인 안 함(`desktop/README.md` '확인 안 함, 알려진 한계'): Windows 트레이 더블클릭 손 확인(코드는 최종 리뷰 수정에서 처리함), macOS 갈래(Edit 메뉴, dock, activate, 템플릿 아이콘, '열기'), 스모크 POSIX 갈래(TMPDIR, SIGKILL), 10초 안에 렌더러가 두 번 죽으면 빈 창
 - 남은 일(사용자 확인 지점)
-  1. df-ai 재배포 승인. `npm run build:ai` 를 다시 하고 sha256 이 위 값과 같은지 본 뒤 CLAUDE.md '배포 절차'대로 배포하고 받은 내용의 sha256 을 대조함
-  2. 손 확인: 실제 값으로 빌드한 트레이 앱(이 PC 는 `.env.local` 을 먼저 만듦)을 방장으로, AI 만 넣은 방에서 한 판. 사용자가 트레이 앱에서 누르고 Claude 가 df-ai 로그(200)를 봄
-  3. 트레이 아이콘 더블클릭 손 확인(더블클릭이 창을 연 채 두는지)
+  1. ~~df-ai 재배포~~ 끝남(사용자 승인 뒤). d9fb825 에서 다시 만든 `dist/index.js` 의 sha256 이 위 값과 같음. MCP 로 배포해 df-ai version 2(ACTIVE, verify_jwt true), `get_edge_function` 으로 받은 내용이 로컬 파일과 바이트까지 같음(sha256 5a8a880e...)
+  2. ~~손 확인~~ 끝남. 이 PC 에 `.env.local`(publishable 키, 커밋 안 함)을 만들고 `npm run build:tray` 뒤 개발 실행. 사용자가 혼자 하기 한 판, 온라인 AI 방 한 판(방장 1명과 AI). 서버 로그(23:06~23:16 KST): df-ai 호출 230건이 모두 Electron 에서 옴, POST 200 169건(평균 127ms, 최대 503ms), OPTIONS 204 61건, 함수 오류 로그 없음. API 요청도 200, 204 와 Realtime 101 뿐
+  3. 트레이 아이콘 더블클릭: 온라인 한 판 때 함께 부탁했고 사용자가 따로 이상을 말하지 않음
   4. ~~브랜치 전체 리뷰~~ 끝남. 아래 '최종 리뷰 수정' 줄
   5. main squash 머지와 Pages 배포 확인(웹 홈 동작 그대로)
   6. #9 닫기 여부(남은 일이 있으면 `Refs #9`)
