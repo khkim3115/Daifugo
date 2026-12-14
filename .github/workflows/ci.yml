@@ -33,3 +33,43 @@ jobs:
       - run: npm run build
       # 온라인 봇 Edge Function(df-ai) 묶음이 만들어지는지
       - run: npm run build:ai
+      # 트레이 앱 렌더러 번들이 만들어지는지(값 없이 빌드함, 위 웹 빌드와 같음)
+      - run: npm run build:tray
+
+  # Windows 에서 트레이 앱을 실제로 띄워 필수 검사 16개를 돌림
+  tray-smoke:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env:
+      # Electron 바이너리 캐시 위치(캐시 단계와 설치 단계가 같은 경로를 봄)
+      electron_config_cache: ${{ github.workspace }}/.electron-cache
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            desktop/package-lock.json
+      - run: npm ci
+      # 가짜 값은 이 단계 env 에만 둠(저장소 비밀값, 변수 아님). 온라인 화면이 켜진 번들을 만들기 위함
+      - run: npm run build:tray
+        env:
+          VITE_SUPABASE_URL: https://ci.invalid
+          VITE_SUPABASE_ANON_KEY: ci-dummy-anon-key
+      - run: npm --prefix desktop ci
+      - uses: actions/cache@v5
+        with:
+          path: ${{ env.electron_config_cache }}
+          key: electron-${{ runner.os }}-${{ hashFiles('desktop/package-lock.json') }}
+      # 스모크 런처는 Electron 을 내려받지 않으므로 바이너리를 먼저 설치함
+      - run: node desktop/node_modules/electron/install.js
+      - run: npm --prefix desktop run smoke
+      # 실패해도 요약, 결과, 화면 캡처를 남김
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: tray-smoke
+          path: desktop/smoke-out
+          if-no-files-found: warn
