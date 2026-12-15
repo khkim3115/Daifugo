@@ -9,7 +9,19 @@
 - 사용자 승인: 내 판단 일곱 가지 그대로, 이름은 보이는 글자만 숨김(설계 7절. 창 제목 `DF`, 툴팁과 메뉴 첫 줄 `DF 버전`, productName `Daifugo` 는 그대로). 요트다이스는 이름을 그대로 보이게 둠('Yacht', 'Yacht Dice v버전')
 - 이슈 #10 본문에 눈에 안 띄는 화면 범위 한 줄과 새 설계 경로를 더함(사용자 확인 뒤)
 - ⑩ 계획 `docs/superpowers/plans/2026-12-15-tray-release.md`: A 화면 6단계(설정, 메뉴, 브리지, main 배선, CSS, 아이콘), B 배포 8단계(호환 신호, 업데이트 판정, 화면 안내, main 배선, 패키징, 워크플로, 받기 링크, 문서), 최종 확인점. 내 판단: 바탕화면 바로가기 없음, 패키지에 스모크 실행기 포함(패키지 앱 스모크용), 업데이트 설치 전에 isQuitting 을 켬(close 처리기가 막지 않게), main 머지 뒤 릴리스(받기 링크 약 10분 404), 자동 업데이트 실제 동작은 0.1.1 때 봄
-- 다음: 계획 승인 뒤 subagent-driven-development 로 Task 1 부터
+- 계획 승인(사용자). subagent-driven-development 로 Task 1~14 를 단계마다 새 에이전트가 구현하고 다른 에이전트가 검토함(커밋 6efa91b~fe87301, 단계마다 push, CI 모두 통과)
+  - A 화면: 설정 테마와 투명도, 창 280x400(최소 260x340), 메뉴 `DF 버전`과 라이트 모드, 투명도, 브리지 onState(다섯 키 유지), main 배선, `src/tray/stealth.css`(캡처 21장 `docs/superpowers/specs/2026-12-15-tray-stealth/final/`), 무채색 아이콘 생성기
+  - B 배포: `desktop/lib/compat.cjs`, `update.cjs`, 홈 업데이트 안내와 온라인 막기, electron-updater 배선, electron-builder 패키징(NSIS, dmg, fuses, 제거 때 로그인 항목 정리), 패키지 앱 스모크(`--exe`), `.github/workflows/desktop-release.yml`, 웹 받기 링크, 문서
+  - 최종 전체 검토(Opus): 머지 전 필수 하나(업데이트 시작이 던지면 매 실행 종료) 와 작은 것들을 한 번에 고침(2e17682), 재검토 통과
+- 진행 중 판단(내가 정함, 틀리면 되돌림)
+  - 다른 자리는 두 열의 한 줄 칸(시험 캡처와 같음). 두 줄 칸이면 단추가 400px 아래로 밀림. 설계 문장을 고침
+  - 게임 안의 '대부호 규칙' 배지와 계급 이름 '대부호' 는 그대로 둠(이름 숨김 범위는 제목 줄, 홈 제목, 창 제목, 툴팁, 메뉴)
+  - 업데이트 설치는 조용히 설치 뒤 다시 실행(`quitAndInstall(true, true)`). NSIS 진행 창이 화면에 뜨지 않게 함
+  - 첫 Windows 업데이트 확인은 시작 10초 뒤(로그인 직후 네트워크 없음 대비)
+  - 패키지 스모크 클립보드 검사 1회 실패는 다시 6회 모두 통과, 다른 프로그램(Orca)이 클립보드에 쓴 것이 가장 그럴듯함. 검사 동작은 바꾸지 않음
+- 확인 결과: vitest 46 파일 514개, typecheck, 개발 스모크 16 ok, 패키지 앱 스모크 16 ok, 릴리스 워크플로 드라이런(49450041345) windows, mac 성공. 이 PC 에서 설치 파일은 실행하지 않음
+- 남긴 작은 것: README 282줄 문장 끊김, CLAUDE.md 제거 절에 업데이트 캐시 한 줄 없음, 웹 링크 macOS aria-label, `desktop/package.json` author 없음(설치 파일 Publisher 빈칸), 패키지에 빌드 전용 lib 포함
+- 다음: 최종 확인점(사용자 확인 뒤): 손 확인, main squash 머지, `tray-v0.1.0` 릴리스, 허브 태그, #10 닫기, vault 앵커와 log.md
 
 ## 2026-12-15 집 PC (⑩ 트레이 앱 배포, 시작)
 
