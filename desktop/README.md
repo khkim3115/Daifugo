@@ -2,7 +2,7 @@
 
 웹과 같은 화면을 작업 표시줄 트레이에서 여는 Electron 셸. 렌더러는 저장소 루트의 트레이 빌드(`dist-tray/`)이고 `app://daifugo/tray.html` 로 엶.
 혼자 하기와 온라인 대전을 웹과 같은 화면으로 함. 설계는 `docs/superpowers/specs/2026-12-14-tray-app-design.md`(⑨), 눈에 안 띄는 화면은 `2026-12-15-tray-stealth-design.md`(⑩). 설치 파일, 자동 업데이트, 릴리스는 아래 '패키징과 릴리스'.
-트레이 창과 OS 에 보이는 이름은 `DF` 임('대부호' 라는 글자를 보이지 않음).
+보이는 이름을 줄인 범위: 제목 줄, 홈 제목, 창 제목(Alt+Tab), 트레이 툴팁, 트레이 메뉴 첫 줄에는 `DF`(와 버전)만 나오고 '대부호' 가 없음. 이름이 남는 곳: 시작 실패 오류 창('대부호를 시작하지 못해 종료함'), 설치 파일과 시작 메뉴 바로가기와 설정 폴더의 `Daifugo`.
 
 - 확인한 범위: Windows 11 에서만 실행해 봄(Electron 45.7.0, Chrome 156). macOS, Linux 갈래는 코드만 있음(아래 '확인 안 함, 알려진 한계')
 - 출처 `app://daifugo` 와 appId `com.khkim.daifugo` 는 동결 계약임(루트 CLAUDE.md)
@@ -278,7 +278,7 @@ result.json 과 콘솔 표는 이 순서로 정렬함. 실제로 도는 순서�
 
 - **Electron 바이너리 없음**: 스모크가 "Electron 바이너리 없음" 으로 끝나거나 `npm --prefix desktop start` 가 electron 을 찾지 못하면 `npm --prefix desktop ci` 뒤
   `node desktop/node_modules/electron/install.js` 를 함. `--prefix` 와 인자 없는 `install` 조합은 쓰지 않음(Windows npm 이 저장소 루트로 가는 링크를 만듦)
-- **업데이트가 안 옴**: 업데이트는 패키지 실행(설치본)과 Windows 에서만 돎. 오류는 stderr 에 `[df] updater: ...` 한 줄만 남김(설치본은 콘솔이 없어 보이지 않음). 새 릴리스 직후 2~3분은 릴리스에 `latest.yml` 이 아직 없어 오류가 나고 1시간 뒤 다시 확인함. 받은 뒤에는 메뉴의 '업데이트 설치' 를 누름
+- **업데이트가 안 옴**: 업데이트는 패키지 실행(설치본)과 Windows 에서만 돎. 오류는 stderr 에 `[df] updater: ...` 한 줄만 남기는데, 설치본은 GUI 앱이라 터미널에서 띄우지 않으면 stderr 가 보이지 않음(PowerShell 에서 `Daifugo.exe` 를 직접 실행하면 보임). 새 릴리스 직후 2~3분은 릴리스에 `latest.yml` 이 아직 없어 오류가 나고 1시간 뒤 다시 확인함. 받은 뒤에는 메뉴의 '업데이트 설치' 를 누름
 - **'업데이트 필요' 가 뜸**: 호환 신호 `https://khkim3115.github.io/Daifugo/tray-compat.json` 의 `minTrayVersion` 이 설치 버전보다 높음. 새 설치 파일을 받아 설치함(자동 업데이트가 받아 둔 것이 있으면 '업데이트 설치'). 신호 응답이 이상하면(404, 너무 큼, JSON 아님, 응답 없음) 값을 바꾸지 않고 1시간 뒤 다시 읽음
 - **macOS 에서 새 버전 안내만 나옴**: 자동 업데이트가 없어 메뉴 '새 버전 받기' 로 릴리스에서 dmg 를 받아 바꿈. dmg 는 Apple Silicon 용뿐임
 - **패키징이 "트레이 빌드 확인 실패" 로 멈춤**: 루트에서 `npm run build:tray` 를 먼저 함

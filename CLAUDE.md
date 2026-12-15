@@ -149,7 +149,7 @@ union all select 'publication', count(*), md5(string_agg(x, '|' order by x)) fro
 조작법, 스모크 표, 패키징, 문제 해결은 `desktop/README.md`. Windows 에서만 실행해 봄.
 
 - **눈에 안 띄는 화면**(⑩): 옆 사람이 게임인 줄 모르게 하는 것이 트레이 앱의 목표임
-  - 창 기본 280x400, 최소 260x340. 창, Alt+Tab, 툴팁, 메뉴 첫 줄에 보이는 이름은 `DF`(`DF <버전>`). '대부호' 를 OS 에 보이는 글자에 쓰지 않음
+  - 창 기본 280x400, 최소 260x340. 제목 줄, 홈 제목, 창 제목(Alt+Tab), 트레이 툴팁, 트레이 메뉴 첫 줄에는 `DF`(`DF <버전>`)만 보임. 이름이 남는 곳: 시작 실패 오류 창('대부호를 시작하지 못해 종료함', 설계 7절), 설치 파일과 시작 메뉴와 설정 폴더의 `Daifugo`
   - 트레이 전용 CSS `src/tray/stealth.css`(트레이 빌드에만 들어감, 웹 화면은 그대로)가 색 변수, 글자, 카드, 간격을 무채색 작은 화면으로 덮음.
     웹과 같은 컴포넌트를 씀. 6명 판과 손패 18장에서도 가로 스크롤이 없어야 함(스모크 screenshot 검사가 `.tapp-body` 를 봄)
   - 메뉴 '라이트 모드', '투명도' 100, 80, 60, 40%(설정 `theme` `dark`/`light`, `opacity`). 단계 밖 값은 기본(dark, 100)
@@ -216,7 +216,7 @@ union all select 'publication', count(*), md5(string_agg(x, '|' order by x)) fro
 - 작업 브랜치 push 와 PR 마다 `.github/workflows/ci.yml` 이 돎. check 잡(ubuntu)은 typecheck, test, test:sql, build, build:ai, build:tray,
   tray-smoke 잡(windows-latest)은 `.invalid` 가짜 Supabase 값(그 단계 env 에만 둠)으로 트레이 빌드 뒤 스모크를 돌리고 `smoke-out` 을 아티팩트로 올림
 - `.github/workflows/desktop-release.yml`(트레이 앱 패키징과 릴리스 업로드)
-  - 작업 브랜치 push 와 main 대상 PR 은 `desktop/**`, `src/tray/**`, `tray.html`, `vite.tray.config.ts`, `scripts/trayBuild.ts`, 이 워크플로가 바뀔 때만 돎. 가짜 값으로 Windows 설치 파일과 macOS dmg 를 만들어 검사함(asar, renderer, fuses, 패키지 앱 스모크). 업로드는 안 함
+  - 작업 브랜치 push 와 main 대상 PR 은 `desktop/**`, `src/tray/**`, `tray.html`, `vite.tray.config.ts`, `scripts/trayBuild.ts`, 이 워크플로가 바뀔 때만 돎. 가짜 값으로 Windows 설치 파일과 macOS dmg 를 만들어 검사함. Windows 잡은 asar, renderer, fuses, 패키지 앱 스모크, mac 잡은 dmg, codesign 검증, fuses. 업로드는 안 함
   - `workflow_dispatch` 는 같은 검사를 손으로 돌림(드라이런)
   - 릴리스 `published` 이고 태그가 `tray-v*` 일 때만 publish 잡이 exe, blockmap, latest.yml, dmg 를 그 릴리스에 올림(`--clobber`). 릴리스 빌드는 repo Variables `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` 로 만들고 태그와 `desktop/package.json` version 이 다르면 멈춤
   - 절차와 주의는 위 '트레이 릴리스'

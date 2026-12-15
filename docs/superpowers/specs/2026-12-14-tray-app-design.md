@@ -63,7 +63,7 @@
 
 - 화면 고르기(지금 `App.tsx` 의 혼자 하기, 대기실, 게임, 혼자 하기 설정, 홈 분기와 `Toasts`)를 웹과 트레이가 같이 쓰는 컴포넌트로 뺌. 웹 `App` 은 그것에 `PwaStatus` 를 더하고, `TrayApp` 은 제목 줄을 더함
 - 홈의 허브 링크와 설치 버튼은 트레이에서 그리지 않음. 트레이 빌드가 `InstallButton` 을 아예 import 하지 않게 웹 쪽에서 넣어 주는 모양으로 바꿈(구체 모양은 구현 몫)
-- 제목 줄(`TrayApp` 맨 위, 끌기 영역): '대부호' 와 앱 버전, 창 고정 토글, ✕(숨김). CSS 클래스는 `tapp-` 접두사
+- 제목 줄(`TrayApp` 맨 위, 끌기 영역): '대부호' 와 앱 버전, 창 고정 토글, ✕(숨김). CSS 클래스는 `tapp-` 접두사 (⑩ 2026-12-15-tray-stealth-design.md 로 바뀜): 제목 줄에 이름을 보이지 않고 버전만
 - 렌더러는 `window.dfDesktop` 이 없으면(브라우저에서 `tray.html` 을 연 개발 화면) 제목 줄 버전과 단추가 아무것도 하지 않음. 따로 흐름을 만들지 않음
 - Esc: 창을 숨김. IME 조합 중, 키 반복, Ctrl/Alt/Meta 와 함께 누른 경우는 숨기지 않음
 - '판 진행 중' 신호: 혼자 하기 판이 있거나(`soloStore.active`) 온라인 방에 있으면(`multiplayerStore.room` 이 있음, 대기실 포함) 렌더러가 `setInGame(true)` 를 보냄. 바뀔 때만 보냄
@@ -79,7 +79,7 @@
   - 호스트는 `daifugo` 와 정확히 같아야 함. GET, HEAD 만(그 밖은 405). 없거나 루트 밖이거나 `tray-build.json` 이면 404
   - MIME 표 밖 확장자는 색인에 넣지 않음. 응답마다 `X-Content-Type-Options: nosniff`, 200 응답에 CSP 헤더
 - **렌더러 격리**: webPreferences 는 정확히 `{ preload, contextIsolation: true, sandbox: true, nodeIntegration: false }` 이고 `lib/windowPrefs.cjs` 한 곳에서 만듦. `app.enableSandbox()` 를 단일 인스턴스 잠금보다 먼저 부름
-- **preload 노출 면** `window.dfDesktop`(얼린 객체): `getAppInfo()`(앱 버전, electron, platform), `setInGame(bool)`, `setPinned(bool)`, `hide()`, `onPinned(cb)`. 채널은 `df-*`. 값은 main 이 검증하고 틀린 값은 무시함. IPC 는 트레이 창의 메인 프레임에서 온 것만 받음
+- **preload 노출 면** `window.dfDesktop`(얼린 객체): `getAppInfo()`(앱 버전, electron, platform), `setInGame(bool)`, `setPinned(bool)`, `hide()`, `onPinned(cb)` (⑩ 2026-12-15-tray-stealth-design.md 로 바뀜): `onState(cb)`. 채널은 `df-*`. 값은 main 이 검증하고 틀린 값은 무시함. IPC 는 트레이 창의 메인 프레임에서 온 것만 받음
 - **탐색, 새 창, 권한**
   - 창 안 탐색은 `app://daifugo/` 안에서만. 새 창은 모두 거부. https 허용 목록(`khkim3115.github.io`, `github.com/khkim3115/Daifugo`)만 시스템 브라우저로 엶. webview 거부
   - 권한은 `clipboard-sanitized-write` 하나만 허락(대기실 초대코드 복사). 그 밖은 거부. 다운로드 막음. 클라이언트 인증서는 고르지 않음
@@ -92,7 +92,7 @@
   - Windows: blur 로 숨은 지 250ms 안의 트레이 좌클릭은 무시(아이콘 클릭이 낳은 blur 와 경합)
 - **트레이**
   - Windows: 좌클릭은 팝업 열기와 닫기, 우클릭은 메뉴. macOS, Linux: 클릭은 메뉴(메뉴에 '열기')
-  - 메뉴: `대부호 <버전>`(누를 수 없음), 열기(macOS, Linux), 구분선, 자동 실행, 창 고정, 위치 초기화(저장 위치가 있을 때만), 구분선, 웹에서 열기, 의견 보내기(이 저장소 새 이슈 화면), 구분선, 종료. 업데이트 항목은 #10 에서 더함
+  - 메뉴: `대부호 <버전>` (⑩ 2026-12-15-tray-stealth-design.md 로 바뀜): `DF <버전>` 에 라이트 모드, 투명도, 업데이트 항목이 더해짐 (누를 수 없음), 열기(macOS, Linux), 구분선, 자동 실행, 창 고정, 위치 초기화(저장 위치가 있을 때만), 구분선, 웹에서 열기, 의견 보내기(이 저장소 새 이슈 화면), 구분선, 종료. 업데이트 항목은 #10 에서 더함
   - 형제 앱의 '혼자 하기', '온라인 대전' 메뉴는 두지 않음(홈 화면에 둘 다 있음). '라이트 모드' 도 없음 (⑩ 2026-12-15-tray-stealth-design.md 로 바뀜: 라이트 모드와 투명도 항목을 둠)
 - **단일 인스턴스**: 두 번째 실행은 떠 있는 팝업을 보이고 끝남. `--hidden` 이 붙은 두 번째 실행은 아무것도 안 함
 - **자동 실행**: 로그인 항목 인자 `--hidden`(창 없이 트레이만). 로그인 항목은 패키지 실행에서만 씀(개발 실행과 스모크는 이 PC 의 로그인 항목을 안 바꿈, 메뉴의 '자동 실행' 은 꺼진 채 보임). Windows 설치본은 첫 실행 때 켬(형제 앱과 같음). macOS 는 기본 끔
@@ -115,7 +115,7 @@
 
 | 검사 | 확인하는 것 |
 |---|---|
-| `boot` | 진입 URL, `#root` 렌더, 제목 줄의 '대부호' 와 버전, 홈 화면(허브 링크, 설치 버튼이 없음) |
+| `boot` | 진입 URL, `#root` 렌더, 제목 줄의 '대부호' 와 버전 (⑩ 2026-12-15-tray-stealth-design.md 로 바뀜): 버전만, 홈 화면(허브 링크, 설치 버튼이 없음) |
 | `webPreferences` | 실제 창의 값이 격리 세 키(contextIsolation, sandbox, nodeIntegration)와 같고 기본값 키가 안전한 값. preload 는 `getLastWebPreferences()` 가 돌려주지 않아 보지 않음(구현 때 잼) |
 | `sandboxEffective` | preload 가 본 `process.sandboxed`, `contextIsolated`, 페이지에 `require`, `process` 없음 |
 | `bridge` | `window.dfDesktop` 키가 계약 목록과 같음 |
@@ -136,7 +136,7 @@
 
 ### 7. 배포 (#10, #9 뒤)
 
-- **electron-builder 26**: appId `com.khkim.daifugo`, productName `Daifugo`, 표시 이름 '대부호'. NSIS 원클릭 사용자 단위 설치 `Daifugo-Tray-Setup.exe`, dmg `Daifugo-Tray.dmg`(LSUIElement, ad-hoc 서명). `extraResources`: `../dist-tray` → `renderer`. publish: github(`khkim3115/Daifugo`), 업로드는 워크플로의 `gh` 가 함(`--publish never`)
+- **electron-builder 26**: appId `com.khkim.daifugo`, productName `Daifugo`, 표시 이름 '대부호'. (⑩ 2026-12-15-tray-stealth-design.md 로 바뀜: 시작 메뉴 이름은 `Daifugo`) NSIS 원클릭 사용자 단위 설치 `Daifugo-Tray-Setup.exe`, dmg `Daifugo-Tray.dmg`(LSUIElement, ad-hoc 서명). `extraResources`: `../dist-tray` → `renderer`. publish: github(`khkim3115/Daifugo`), 업로드는 워크플로의 `gh` 가 함(`--publish never`)
 - **패키징 훅**: beforePack 은 `dist-tray/` 와 `tray-build.json` 이 있는지 확인. afterPack 은 fuses(RunAsNode, NODE_OPTIONS, inspect 인자 끔, asar 에서만 앱 로드)와 macOS ad-hoc 서명
 - **자동 업데이트**(Windows 설치본만): electron-updater, 자동으로 받고 설치는 메뉴 '업데이트 설치'로만(강제 재시작 없음), 1시간마다 확인. 상태는 순수 모듈과 시험. 제거할 때 로그인 항목을 지움(업데이트 때는 안 건드림)
 - **호환 신호**: 웹 `public/tray-compat.json`(`{ "minTrayVersion": "0.1.0" }`, 배포 주소 `/Daifugo/tray-compat.json`). main 이 시작 10초 뒤, 그다음 하루마다(실패면 1시간 뒤) 읽음(시간 제한 30초, 64KB 상한). 설치 버전이 낮으면 메뉴에 '업데이트 필요', 홈에 안내 띠를 보이고 온라인 방 만들기와 참가를 막음(혼자 하기는 그대로). 서버 규칙이나 RPC 를 옛 설치본이 못 따라가게 바꿀 때 이 값을 올림(CLAUDE.md '설치본 호환' 에 적음)
