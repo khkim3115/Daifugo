@@ -1,7 +1,8 @@
-# 대부호 트레이 앱 (desktop/)
+# DF 트레이 앱 (desktop/)
 
 웹과 같은 화면을 작업 표시줄 트레이에서 여는 Electron 셸. 렌더러는 저장소 루트의 트레이 빌드(`dist-tray/`)이고 `app://daifugo/tray.html` 로 엶.
-혼자 하기와 온라인 대전을 웹과 같은 화면으로 함. 설계는 `docs/superpowers/specs/2026-12-14-tray-app-design.md`, 설치 파일과 자동 업데이트는 #10 에서 더함.
+혼자 하기와 온라인 대전을 웹과 같은 화면으로 함. 설계는 `docs/superpowers/specs/2026-12-14-tray-app-design.md`(⑨), 눈에 안 띄는 화면은 `2026-12-15-tray-stealth-design.md`(⑩). 설치 파일, 자동 업데이트, 릴리스는 아래 '패키징과 릴리스'.
+트레이 창과 OS 에 보이는 이름은 `DF` 임('대부호' 라는 글자를 보이지 않음).
 
 - 확인한 범위: Windows 11 에서만 실행해 봄(Electron 45.7.0, Chrome 156). macOS, Linux 갈래는 코드만 있음(아래 '확인 안 함, 알려진 한계')
 - 출처 `app://daifugo` 와 appId `com.khkim.daifugo` 는 동결 계약임(루트 CLAUDE.md)
@@ -16,7 +17,10 @@ desktop/
   lib/*.test.ts      그 시험. 루트 npm test 가 돌림(desktop/node_modules 없이)
   smoke/run.cjs      앱 안 스모크 실행기. 스모크 실행일 때만 main 이 require 함
   scripts/smoke.cjs  스모크 런처(임시 프로필, 실행, 판정, 표)
-  assets/tray.png    트레이 아이콘(public/pwa-64x64.png 사본, 16x16 으로 줄여 씀)
+  assets/tray.png    트레이 아이콘(무채색, node desktop/scripts/make-icons.cjs 가 만듦)
+  build/             패키징 자원(icon.png 도 make-icons.cjs 가 만듦, installer.nsh 는 제거 때 로그인 항목 정리)
+  scripts/           smoke.cjs(스모크 런처), before-pack.cjs, after-pack.cjs(패키징 훅), make-icons.cjs
+  release/           패키징 산출물(git 제외)
   smoke-out/         스모크 산출물(git 제외)
 ```
 
@@ -34,6 +38,9 @@ desktop/
 | `settings.cjs` | `settings.json` 정규화, 읽기, 원자적 쓰기, 저장 예약 |
 | `autostart.cjs` | 로그인 항목 인자와 판정, AUMID 값 |
 | `trayMenu.cjs` | 트레이 메뉴 템플릿과 라벨 |
+| `update.cjs`, `compat.cjs` | 업데이트 시작 판정과 메뉴 항목, latest.yml 버전 읽기 / 호환 신호 해석, 버전 비교, 원격 글 읽기 |
+| `packConfig.cjs` | 패키징 설정 값(fuses), 트레이 빌드 확인 |
+| `iconArt.cjs` | 무채색 아이콘 그림과 PNG 부호화 |
 | `smokeArgs.cjs`, `smokeLaunch.cjs`, `smokeResult.cjs`, `clipboardRestore.cjs` | 스모크 인자, 런처 인자와 앱 env, 판정(REQUIRED_CHECKS), 클립보드 되돌리기 |
 | `mainSource.test.ts` | main.js 배선을 소스 글자로 지킴(최상위 순서, webPreferences 공장만 씀 등) |
 
@@ -64,7 +71,7 @@ npm --prefix desktop start                     # 개발 실행
 - Windows 더블클릭: 팝업을 열고 그대로 둠(닫지 않음). 트레이로 연 지 500ms 안의 좌클릭은 더블클릭의 둘째 클릭으로 보고 무시함.
   Electron 이 둘째 클릭을 click 으로 주든 double-click 으로 주든, 어느 차례로 주든 창이 보인 채 남음
 - macOS, Linux: 클릭하면 메뉴(메뉴에 '열기' 가 있음). 확인 안 함
-- 툴팁은 '대부호'
+- 툴팁은 `DF <버전>`
 
 ### 메뉴
 
@@ -72,11 +79,14 @@ npm --prefix desktop start                     # 개발 실행
 
 | 항목 | 동작 |
 |---|---|
-| `대부호 <버전>` | 누를 수 없음(버전 표시) |
+| `DF <버전>` | 누를 수 없음(버전 표시) |
 | 열기 | macOS, Linux 에만 있음. 팝업을 보임 |
+| 업데이트 항목 | 아래 '업데이트 항목' 표. 해당할 때만 한 줄 나옴 |
 | (구분선) | |
 | 자동 실행 | 체크. 로그인 때 창 없이 트레이로 뜸. 패키지 실행(설치본)에서만 누를 수 있고 개발 실행과 스모크는 꺼진 채 흐림 |
 | 창 고정 | 체크. 켜면 바깥을 눌러도 숨지 않음. 제목 줄의 고정 단추와 같은 값 |
+| 라이트 모드 | 체크. 밝은 무채색 테마. 설정 `theme`(`dark`, `light`) |
+| 투명도 | 하위 메뉴 100%, 80%, 60%, 40%(하나만 체크). 창 전체의 투명도. 설정 `opacity` |
 | 위치 초기화 | 저장한 위치와 크기를 지우고 보이는 중이면 아이콘 쪽에 기본 크기로 다시 놓음. 저장 위치가 있을 때만 누를 수 있음 |
 | (구분선) | |
 | 웹에서 열기 | 배포 주소(`https://khkim3115.github.io/Daifugo/`)를 시스템 브라우저로 엶 |
@@ -86,11 +96,21 @@ npm --prefix desktop start                     # 개발 실행
 
 Windows 는 우클릭마다 메뉴를 새로 만들어 자동 실행 체크가 그 순간의 OS 상태를 따름.
 
+#### 업데이트 항목
+
+| 항목 | 언제 | 동작 |
+|---|---|---|
+| `업데이트 설치 (v<버전>)` | Windows 설치본이 새 버전을 받아 둠 | 누르면 앱을 끝내고 설치한 뒤 다시 뜸. 강제 재시작은 없음 |
+| `새 버전 받기 (v<버전>)` | macOS 에서 최신 릴리스 `latest.yml` 의 버전이 더 높음 | 릴리스 화면을 시스템 브라우저로 엶. macOS 는 자동 업데이트 없음 |
+| `업데이트 필요` | 호환 신호 `minTrayVersion` 이 설치 버전보다 높음(누를 수 없음) | 홈에 안내 띠가 뜨고 온라인 방 만들기와 참가가 막힘. 혼자 하기는 그대로 |
+
+우선순위는 받은 업데이트, macOS 새 버전, 업데이트 필요 순이고 한 번에 한 줄만 나옴. 개발 실행과 스모크는 업데이트와 원격 확인을 하지 않음(패키지 실행만).
+
 ### 팝업 창
 
-- 프레임 없음, 늘 위, 작업 표시줄에 없음. 최소화, 최대화, 전체 화면 없음. 크기 조절은 됨(기본 440x760, 최소 380x520, 작업영역보다 크면 줄임)
+- 프레임 없음, 늘 위, 작업 표시줄에 없음. 최소화, 최대화, 전체 화면 없음. 크기 조절은 됨(기본 280x400, 최소 260x340, 작업영역보다 크면 줄임). 창 배경은 테마 바탕색(어두움 `#0b0b0d`, 밝음 `#f4f4f5`)이고 투명도는 메뉴에서 고름
   - 작업영역이 최소 크기보다 작은 화면에서는 최소 크기로 놓고 위쪽(왼쪽) 가장자리를 작업영역 안에 둠. 아래(오른쪽)가 작업영역 밖으로 나갈 수 있음
-- 맨 위 제목 줄: '대부호', 버전(`v0.1.0`), 고정 단추, ✕(숨김). 제목 줄을 끌어 창을 옮김
+- 맨 위 제목 줄: 버전(`v0.1.0`), 고정 단추, ✕(숨김). 제목 줄을 끌어 창을 옮김. 화면은 웹과 같은 컴포넌트를 쓰고 트레이 빌드에만 들어가는 `src/tray/stealth.css` 가 무채색, 작은 글자, 작은 카드로 덮음
 - 숨기는 길: ✕, Esc, OS 닫기(Alt+F4 등), 바깥 클릭(blur), 트레이 좌클릭
   - Esc 는 한글 조합 중, 키 반복, Ctrl, Alt, Meta 와 함께 누른 경우는 숨기지 않음
 - 바깥 클릭으로 숨지 않는 때
@@ -108,7 +128,7 @@ Windows 는 우클릭마다 메뉴를 새로 만들어 자동 실행 체크가 �
 - 로그인 항목 인자는 `--hidden`(창 없이 트레이만 뜸). Windows 는 등록 때와 같은 인자로 물어야 체크가 맞게 나옴
 - 로그인 항목은 패키지 실행에서만 씀. 개발 실행과 스모크는 이 PC 의 로그인 항목을 바꾸지 않음
 - Windows 설치본은 첫 실행 때 켬(`settings.json` 의 `autostartDefaultApplied` 로 한 번만). macOS 는 기본 끔이고 체크 상태를 설정에 적음(확인 안 함)
-- 설치본은 #10 에서 나옴. 지금은 개발 실행과 스모크뿐이라 메뉴의 '자동 실행' 은 늘 꺼진 채 흐림
+- 개발 실행과 스모크에서는 메뉴의 '자동 실행' 이 늘 꺼진 채 흐림(설치본에서만 켜짐)
 
 ### 두 번째 실행
 
@@ -124,9 +144,60 @@ Windows 는 우클릭마다 메뉴를 새로 만들어 자동 실행 체크가 �
 | `bounds` | 사용자가 옮기거나 크기를 바꾼 창 사각형(x, y, width, height 정수). 없으면 null |
 | `autostartDefaultApplied` | 자동 실행 기본값을 이미 적용함(첫 실행 아님) |
 | `macAutostart` | macOS 자동 실행 체크(Windows 는 OS 가 원본이라 적지 않음) |
+| `theme` | `dark`(기본) 또는 `light`. 그 밖 값은 `dark` |
+| `opacity` | 창 투명도 100, 80, 60, 40 중 하나. 그 밖 값은 100(손으로 고친 값 때문에 창이 안 보이게 되지 않음) |
 
 - 바뀌면 300ms 뒤 마지막 값을 한 번 씀(같은 폴더 임시 파일에 쓴 뒤 rename). 끝낼 때와 Windows 로그오프 때 남은 것을 바로 씀. 쓰기 실패는 stderr 한 줄만 남김
 - 파일이 없으면 첫 실행. 못 읽거나 JSON 객체가 아니면 기본값으로 시작하되 첫 실행으로 보지 않음(자동 실행 기본값을 다시 켜지 않음). 모르는 키는 버리고 틀린 값은 그 키만 기본값
+
+## 패키징과 릴리스
+
+저장소 루트에서 함. 서명 인증서는 없음(Windows SmartScreen 경고가 뜰 수 있음).
+
+```bash
+npm ci
+npm --prefix desktop ci
+npm run build:tray                              # 패키지에 담을 dist-tray/ 와 tray-build.json
+npm --prefix desktop run dist -- --win          # desktop/release/ 에 Daifugo-Tray-Setup.exe, .blockmap, latest.yml, win-unpacked/
+npm --prefix desktop run dist -- --mac          # macOS 에서만. Daifugo-Tray.dmg (Apple Silicon 용)
+```
+
+- `dist` 는 `electron-builder --publish never` 임(업로드는 워크플로가 함). beforePack 훅이 `dist-tray/` 와 `tray-build.json` 을 확인하고, afterPack 훅이 fuses(RunAsNode, NODE_OPTIONS, inspect 인자 끔, asar 에서만 앱 로드)를 굽고 macOS 는 ad-hoc 서명을 함
+- 설치 파일은 원클릭 사용자 단위 설치(NSIS). 이 PC 에서는 설치 파일을 실행하지 않고 `win-unpacked/` 로 검사함
+- 아이콘은 `node desktop/scripts/make-icons.cjs` 로 `assets/tray.png`, `build/icon.png` 를 다시 만듦(무채색, 카드 그림 아님)
+
+### 패키지 내용 확인
+
+```bash
+node desktop/node_modules/@electron/asar/bin/asar.mjs list desktop/release/win-unpacked/resources/app.asar
+node desktop/node_modules/@electron/fuses/dist/bin.js read --app desktop/release/win-unpacked/Daifugo.exe
+```
+
+- asar 에는 `main.js`, `preload.js`, `lib/`, `smoke/run.cjs`, `node_modules/electron-updater` 가 있고 `scripts/`, `release/`, `smoke-out/`, `*.test.ts` 는 없어야 함. 화면은 asar 밖 `resources/renderer/`(`tray.html`, `tray-build.json`)
+- fuses: RunAsNode 끔, EnableNodeOptionsEnvironmentVariable 끔, EnableNodeCliInspectArguments 끔, OnlyLoadAppFromAsar 켬
+- 출력의 색 코드와 Windows 역슬래시는 워크플로가 지우고 봄
+
+### 패키지 앱 스모크
+
+```bash
+npm --prefix desktop run smoke -- --exe=release/win-unpacked/Daifugo.exe
+```
+
+`--exe` 경로는 `desktop/` 기준임(npm 이 그 폴더에서 돌림). 앱이 패키지 모드로 떠서 `resources/renderer` 를 읽고, 필수 검사 16개는 개발 스모크와 같음. 로그인 항목은 건드리지 않음.
+
+### 릴리스 절차
+
+1. `desktop/package.json` 의 version 을 올려 main 에 머지
+2. 사용자 확인 뒤 `gh release create tray-vX.Y.Z --target main`(태그는 `tray-v` + version 과 같아야 함. 다르면 워크플로가 멈춤)
+3. `.github/workflows/desktop-release.yml` 이 돌아 자산 넷(`Daifugo-Tray-Setup.exe`, `.blockmap`, `latest.yml`, `Daifugo-Tray.dmg`)을 그 릴리스에 올림. 올라간 것 확인
+
+릴리스 빌드는 repo Variables `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` 로 번들을 만들고 비었으면 빌드 전에 멈춤. 푸시와 PR 은 가짜 값으로 패키징만 검사함(드라이런).
+
+### 설정 폴더와 제거
+
+- 설치본의 설정 폴더는 `%APPDATA%/Daifugo`(`settings.json`). 개발 실행은 `%APPDATA%/Daifugo-dev` 로 따로임
+- 제거하면 로그인 항목(`HKCU\Software\Microsoft\Windows\CurrentVersion\Run` 과 `...\Explorer\StartupApproved\Run` 의 `com.khkim.daifugo` 값)을 지움. 업데이트 설치 때는 지우지 않음(`build/installer.nsh`, 업데이트 여부 `isUpdated` 로 가름)
+- 설정 폴더는 제거해도 남음(다시 설치하면 설정을 이어 씀). 지우려면 손으로 지움
 
 ## 스모크
 
@@ -155,7 +226,7 @@ result.json 과 콘솔 표는 이 순서로 정렬함. 실제로 도는 순서�
 
 | 검사 | 확인하는 것 |
 |---|---|
-| `boot` | 진입 URL `app://daifugo/tray.html?smoke`, 창이 보임, `#root` 렌더, 제목 줄 '대부호' 와 `v<버전>`(getAppInfo 버전이 앱 버전과 같음), 홈 화면, 허브 링크와 PWA 띠 없음 |
+| `boot` | 진입 URL `app://daifugo/tray.html?smoke`, 창이 보임, `#root` 렌더, 제목 줄 `v<버전>`(getAppInfo 버전이 앱 버전과 같음), 홈 화면, 허브 링크와 PWA 띠 없음 |
 | `webPreferences` | 실제 창의 contextIsolation, sandbox 가 true, nodeIntegration 이 false. webSecurity, allowRunningInsecureContent, webviewTag, nodeIntegrationInWorker, nodeIntegrationInSubFrames, experimentalFeatures 가 안전한 값 |
 | `sandboxEffective` | preload 가 본 `process.sandboxed`, `contextIsolated` 가 true, 페이지에 `require`, `process` 없음 |
 | `bridge` | `window.dfDesktop` 키가 계약 목록(`lib/channels.cjs` 의 DF_DESKTOP_KEYS)과 같음 |
@@ -197,7 +268,7 @@ result.json 과 콘솔 표는 이 순서로 정렬함. 실제로 도는 순서�
 | 응답 헤더 | 모든 응답에 nosniff, 200 에 CSP 헤더(meta 판에 `frame-ancestors 'none'` 을 더함) | `main.js` serveApp, 스모크 cspHeader |
 | CSP | `default-src 'none'`, script, style, font 는 `'self'`, img 는 `'self' data:`, connect-src `'self'`(Supabase 값이 있으면 그 https, wss 출처를 더함), worker-src `'self'`, manifest-src, base-uri, form-action, object-src `'none'`. 빌드가 meta 와 `tray-build.json` 에 같은 값을 넣고 인라인 script, style 이 없는지 봄 | `scripts/trayBuild.ts`, 스모크 cspMeta |
 | fail-closed | `tray-build.json` 이 없거나 틀리거나 `tray.html` 이 없으면 처리기, 창, 트레이를 만들지 않고 끝냄 | `trayBuildInfo.cjs`, `main.js` loadRenderer |
-| 브리지 | 얼린 `window.dfDesktop` 다섯 키(getAppInfo, hide, onPinned, setInGame, setPinned). ipcRenderer 노출 없음. 값은 main 이 검증하고 틀리면 무시함 | `preload.js`, `channels.cjs`, 스모크 bridge |
+| 브리지 | 얼린 `window.dfDesktop` 다섯 키(getAppInfo, hide, onState, setInGame, setPinned). ipcRenderer 노출 없음. 값은 main 이 검증하고 틀리면 무시함 | `preload.js`, `channels.cjs`, 스모크 bridge |
 | IPC | `createGuardedIpc` 로만 등록. 트레이 창 메인 프레임(`app://daifugo/`)에서 온 메시지만 받음 | `ipcGuard.cjs`, `mainSource.test.ts` |
 | 탐색 | 창 안 탐색은 `app://daifugo/` 안만. 새 창과 webview 거부. https `khkim3115.github.io` 와 `github.com/khkim3115/Daifugo` 아래만 시스템 브라우저로 엶 | `navigation.cjs`, `links.cjs`, 스모크 navigation |
 | 권한 | app:// 의 `clipboard-sanitized-write` 만 허락. 장치(HID, USB, 시리얼) 권한 거부, 다운로드 막음, 클라이언트 인증서 안 고름 | `permissions.cjs`, 스모크 permissions |
@@ -207,6 +278,10 @@ result.json 과 콘솔 표는 이 순서로 정렬함. 실제로 도는 순서�
 
 - **Electron 바이너리 없음**: 스모크가 "Electron 바이너리 없음" 으로 끝나거나 `npm --prefix desktop start` 가 electron 을 찾지 못하면 `npm --prefix desktop ci` 뒤
   `node desktop/node_modules/electron/install.js` 를 함. `--prefix` 와 인자 없는 `install` 조합은 쓰지 않음(Windows npm 이 저장소 루트로 가는 링크를 만듦)
+- **업데이트가 안 옴**: 업데이트는 패키지 실행(설치본)과 Windows 에서만 돎. 오류는 stderr 에 `[df] updater: ...` 한 줄만 남김(설치본은 콘솔이 없어 보이지 않음). 새 릴리스 직후 2~3분은 릴리스에 `latest.yml` 이 아직 없어 오류가 나고 1시간 뒤 다시 확인함. 받은 뒤에는 메뉴의 '업데이트 설치' 를 누름
+- **'업데이트 필요' 가 뜸**: 호환 신호 `https://khkim3115.github.io/Daifugo/tray-compat.json` 의 `minTrayVersion` 이 설치 버전보다 높음. 새 설치 파일을 받아 설치함(자동 업데이트가 받아 둔 것이 있으면 '업데이트 설치'). 신호 응답이 이상하면(404, 너무 큼, JSON 아님, 응답 없음) 값을 바꾸지 않고 1시간 뒤 다시 읽음
+- **macOS 에서 새 버전 안내만 나옴**: 자동 업데이트가 없어 메뉴 '새 버전 받기' 로 릴리스에서 dmg 를 받아 바꿈. dmg 는 Apple Silicon 용뿐임
+- **패키징이 "트레이 빌드 확인 실패" 로 멈춤**: 루트에서 `npm run build:tray` 를 먼저 함
 - **오류 상자 "트레이 화면 파일을 읽지 못해 종료함"**: 루트에서 `npm run build:tray`. 이유는 stderr 의 `[df] ...` 줄에 있음
 - **실행해도 창이 안 뜸(단일 인스턴스)**: 이미 떠 있는 앱이 있으면 새 실행은 그 창을 보이고 끝남. 작업 표시줄의 숨은 아이콘 영역까지 트레이 아이콘을 찾아봄.
   로그인 자동 실행(`--hidden`)으로 뜬 앱은 창 없이 트레이에만 있음
@@ -222,7 +297,8 @@ result.json 과 콘솔 표는 이 순서로 정렬함. 실제로 도는 순서�
 
 ## 확인 안 함, 알려진 한계
 
-- **macOS, Linux 실행 전체**. macOS 갈래는 코드만 있고 다음이 빠졌거나 모름
+- **자동 업데이트의 실제 동작**(0.1.0 설치본이 다음 버전을 받아 설치함)은 다음 릴리스 때 봄. 설치 파일 설치와 제거도 이 PC 에서 하지 않음
+- **macOS, Linux 실행 전체**. dmg 는 Apple Silicon 뿐(macos-latest 가 arm64)이고 CI 에서 만들어지는지만 봄. macOS 갈래는 코드만 있고 다음이 빠졌거나 모름
   - 애플리케이션 메뉴를 없애서 Edit 메뉴가 없음(복사, 붙여넣기 단축키가 안 될 수 있음)
   - `app.dock.hide()`, `activate` 처리 없음
   - 트레이 아이콘이 템플릿 이미지가 아님(메뉴 막대 색에 맞춰 바뀌지 않음)
