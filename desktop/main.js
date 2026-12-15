@@ -374,8 +374,18 @@ function appInfo() {
     electron: process.versions.electron,
     chrome: process.versions.chrome,
     platform: process.platform,
-    pinned: settings.pinned,
+    ...viewState(),
   };
+}
+
+/** 화면 상태(src/tray/desktop.ts 의 TrayViewState). updateRequired 는 호환 신호가 생기면 채움 */
+function viewState() {
+  return { pinned: settings.pinned, theme: settings.theme, updateRequired: false };
+}
+
+/** 렌더러로 상태 전체를 보냄 */
+function sendState() {
+  sendToTray(CHANNELS.state, viewState());
 }
 
 // 스모크
@@ -752,14 +762,14 @@ function getInGame() {
 }
 
 /**
- * 창 고정(바깥을 눌러도 숨지 않음). 렌더러 단추와 트레이 메뉴가 같이 쓰고, 바꿀 때마다 렌더러에 df-pinned 를 보냄
+ * 창 고정(바깥을 눌러도 숨지 않음). 렌더러 단추와 트레이 메뉴가 같이 쓰고, 바꿀 때마다 렌더러에 상태 전체를 보냄
  * @param {unknown} on
  */
 function setPinned(on) {
   if (typeof on !== 'boolean') return;
   settings = { ...settings, pinned: on };
   saveSettings();
-  sendToTray(CHANNELS.pinned, on);
+  sendState();
   refreshTrayMenu();
 }
 

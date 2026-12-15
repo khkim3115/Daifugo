@@ -1,28 +1,6 @@
-import { useEffect, useState } from 'react';
 import { getDesktop } from './desktop';
 
-export function TitleBar() {
-  const [version, setVersion] = useState<string | null>(null);
-  const [pinned, setPinned] = useState(false);
-
-  useEffect(() => {
-    const d = getDesktop();
-    if (!d) return;
-    let alive = true;
-    d.getAppInfo()
-      .then((info) => {
-        if (!alive) return;
-        setVersion(info.version);
-        setPinned(info.pinned);
-      })
-      .catch(() => {});
-    const off = d.onPinned((on) => setPinned(on));
-    return () => {
-      alive = false;
-      off();
-    };
-  }, []);
-
+export function TitleBar({ pinned, version }: { pinned: boolean; version: string | null }) {
   return (
     <header className="tapp-bar">
       <span className="tapp-title">대부호</span>

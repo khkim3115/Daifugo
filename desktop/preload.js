@@ -12,13 +12,13 @@ contextBridge.exposeInMainWorld(
   Object.freeze({
     getAppInfo: () => ipcRenderer.invoke('df-app-info'),
     hide: () => ipcRenderer.send('df-hide'),
-    onPinned: (cb) => {
+    onState: (cb) => {
       if (typeof cb !== 'function') return () => {};
-      // 이벤트 객체는 버리고 불리언만 넘김
-      const listener = (_event, on) => cb(on === true);
-      ipcRenderer.on('df-pinned', listener);
+      // 이벤트 객체는 버리고 값은 고치지 않고 넘김(정규화는 렌더러에서 함)
+      const listener = (_event, state) => cb(state);
+      ipcRenderer.on('df-state', listener);
       return () => {
-        ipcRenderer.removeListener('df-pinned', listener);
+        ipcRenderer.removeListener('df-state', listener);
       };
     },
     setInGame: (on) => ipcRenderer.send('df-set-in-game', on),

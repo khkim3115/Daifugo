@@ -1,18 +1,26 @@
-export interface AppInfo {
+export type TrayTheme = 'dark' | 'light';
+
+// main 이 렌더러에 보내는 화면 상태
+export interface TrayViewState {
+  pinned: boolean;
+  theme: TrayTheme;
+  updateRequired: boolean;
+}
+
+export interface AppInfo extends TrayViewState {
   version: string;
   electron: string;
   chrome: string;
   platform: string;
-  pinned: boolean;
 }
 
-// preload 가 노출하는 브리지(Task 9 와 같은 모양)
+// preload 가 노출하는 브리지(desktop/lib/channels.cjs 의 DF_DESKTOP_KEYS 와 같은 키)
 export interface DfDesktop {
   getAppInfo(): Promise<AppInfo>;
   setInGame(on: boolean): void;
   setPinned(on: boolean): void;
   hide(): void;
-  onPinned(cb: (on: boolean) => void): () => void;
+  onState(cb: (state: unknown) => void): () => void;
 }
 
 declare global {

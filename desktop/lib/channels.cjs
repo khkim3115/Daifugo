@@ -3,7 +3,7 @@
 // 같은 글자를 직접 적음(channels.test.ts 가 둘을 대조함). electron 을 require 하지 않음
 
 /** window.dfDesktop 의 키(src/tray/desktop.ts 의 DfDesktop 과 같음) */
-const DF_DESKTOP_KEYS = Object.freeze(['getAppInfo', 'hide', 'onPinned', 'setInGame', 'setPinned']);
+const DF_DESKTOP_KEYS = Object.freeze(['getAppInfo', 'hide', 'onState', 'setInGame', 'setPinned']);
 
 /** IPC 채널. smoke 두 채널은 preload 가 ?smoke 일 때만 보냄 */
 const CHANNELS = Object.freeze({
@@ -11,7 +11,7 @@ const CHANNELS = Object.freeze({
   setInGame: 'df-set-in-game',
   setPinned: 'df-set-pinned',
   hide: 'df-hide',
-  pinned: 'df-pinned',
+  state: 'df-state',
   smokePreload: 'df-smoke-preload',
   smokeCsp: 'df-smoke-csp',
 });

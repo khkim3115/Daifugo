@@ -154,7 +154,7 @@ union all select 'publication', count(*), md5(string_agg(x, '|' order by x)) fro
   - app:// 처리기는 시작 때 만든 파일 색인에 있는 파일만 내줌. 호스트 `daifugo` 만, GET, HEAD 만(그 밖 405), 루트 밖과 `tray-build.json` 은 404
   - 응답마다 `X-Content-Type-Options: nosniff`, 200 에 CSP 헤더(meta 판에 `frame-ancestors 'none'` 을 더한 값)
   - CSP 는 빌드가 만들어 `tray.html` meta 와 `tray-build.json` 에 같은 값으로 넣음. main 은 `tray-build.json` 이 없거나 틀리면 창을 만들지 않고 끝냄(fail-closed)
-  - preload 노출은 얼린 `window.dfDesktop` 다섯 키(getAppInfo, hide, onPinned, setInGame, setPinned)뿐. ipcRenderer 는 노출하지 않음
+  - preload 노출은 얼린 `window.dfDesktop` 다섯 키(getAppInfo, hide, onState, setInGame, setPinned)뿐. ipcRenderer 는 노출하지 않음
   - IPC 는 `createGuardedIpc` 로만 받고 트레이 창 메인 프레임(`app://daifugo/`)에서 온 것만 믿음. 값은 main 이 검증함
   - 창 안 탐색은 `app://daifugo/` 안만, 새 창과 webview 거부, 허용 목록(https `khkim3115.github.io`, `github.com/khkim3115/Daifugo`)만 시스템 브라우저로 엶
   - 권한은 app:// 의 `clipboard-sanitized-write` 하나만 허락(대기실 초대코드 복사). 장치 권한 거부, 다운로드 막음, 클라이언트 인증서 안 고름

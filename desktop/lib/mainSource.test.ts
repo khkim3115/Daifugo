@@ -150,6 +150,11 @@ describe('main.js 배선', () => {
     for (const key of ['appInfo', 'setInGame', 'setPinned', 'hide']) expect(SOURCE, key).toContain(`CHANNELS.${key}`);
   });
 
+  it('렌더러로 상태 전체를 df-state 로 보냄', () => {
+    expect(SOURCE).toContain('sendToTray(CHANNELS.state, viewState())');
+    expect(SOURCE).not.toContain('CHANNELS.pinned');
+  });
+
   it('setLoginItemSettings 는 setLoginItem 본문 안에 한 번만 나옴', () => {
     expect(count(SOURCE, 'function setLoginItem(')).toBe(1);
     expect(SOURCE.match(/\bsetLoginItemSettings\b/g) ?? []).toHaveLength(1);
