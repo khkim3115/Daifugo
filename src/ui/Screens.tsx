@@ -9,7 +9,15 @@ import { SoloGame } from './SoloGame';
 import { SoloSetup } from './SoloSetup';
 import { Toasts } from './Toasts';
 
-export function Screens({ hubLink, installSlot }: { hubLink: boolean; installSlot?: ReactNode }) {
+export function Screens({
+  hubLink,
+  installSlot,
+  onlineBlock,
+}: {
+  hubLink: boolean;
+  installSlot?: ReactNode;
+  onlineBlock?: string | null;
+}) {
   const status = useMultiplayerStore((s) => s.room?.status);
   const soloActive = useSoloStore((s) => s.active);
   const [soloSetup, setSoloSetup] = useState(false);
@@ -17,7 +25,7 @@ export function Screens({ hubLink, installSlot }: { hubLink: boolean; installSlo
   if (soloActive) screen = <SoloGame />;
   else if (status !== undefined) screen = status === 'lobby' ? <Lobby /> : <OnlineGame />;
   else if (soloSetup) screen = <SoloSetup onBack={() => setSoloSetup(false)} />;
-  else screen = <Home onSolo={() => setSoloSetup(true)} hubLink={hubLink} installSlot={installSlot} />;
+  else screen = <Home onSolo={() => setSoloSetup(true)} hubLink={hubLink} installSlot={installSlot} onlineBlock={onlineBlock} />;
   return (
     <>
       {screen}

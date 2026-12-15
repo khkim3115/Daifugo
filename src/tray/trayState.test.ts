@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyTheme, DEFAULT_TRAY_STATE, normalizeTrayState } from './trayState';
+import { applyTheme, DEFAULT_TRAY_STATE, normalizeTrayState, onlineBlockOf, UPDATE_REQUIRED_TEXT } from './trayState';
 
 describe('normalizeTrayState', () => {
   it('값이 없으면 기본값', () => {
@@ -29,5 +29,12 @@ describe('applyTheme', () => {
     expect(root.dataset.theme).toBe('light');
     applyTheme('dark', root);
     expect(root.dataset.theme).toBe('dark');
+  });
+});
+
+describe('onlineBlockOf', () => {
+  it('업데이트 필요면 안내 문구, 기본 상태는 null', () => {
+    expect(onlineBlockOf({ ...DEFAULT_TRAY_STATE, updateRequired: true })).toBe(UPDATE_REQUIRED_TEXT);
+    expect(onlineBlockOf(DEFAULT_TRAY_STATE)).toBeNull();
   });
 });

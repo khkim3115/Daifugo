@@ -6,6 +6,7 @@ import { getDesktop } from './desktop';
 import { inGameOf } from './inGame';
 import { shouldHideOnEsc } from './keys';
 import { TitleBar } from './TitleBar';
+import { onlineBlockOf } from './trayState';
 import { useTrayState } from './useTrayState';
 
 export function TrayApp() {
@@ -31,7 +32,7 @@ export function TrayApp() {
     <div className="tapp-root">
       <TitleBar pinned={state.pinned} version={version} />
       <div className="tapp-body">
-        <Screens hubLink={false} />
+        <Screens hubLink={false} onlineBlock={onlineBlockOf(state)} />
       </div>
     </div>
   );
