@@ -7,15 +7,74 @@
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "smoke": "node scripts/smoke.cjs"
+    "smoke": "node scripts/smoke.cjs",
+    "dist": "electron-builder --publish never"
   },
   "engines": {
     "node": ">=22.12"
   },
   "devDependencies": {
-    "electron": "^45.7.0"
+    "@electron/asar": "^4.3.4",
+    "@electron/fuses": "^2.1.3",
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0"
   },
   "dependencies": {
     "electron-updater": "^6.8.11"
+  },
+  "build": {
+    "appId": "com.khkim.daifugo",
+    "productName": "Daifugo",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "lib/**/*.cjs",
+      "smoke/**/*.cjs",
+      "assets/**",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "../dist-tray",
+        "to": "renderer"
+      }
+    ],
+    "beforePack": "scripts/before-pack.cjs",
+    "afterPack": "scripts/after-pack.cjs",
+    "win": {
+      "target": "nsis",
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "artifactName": "Daifugo-Tray-Setup.exe",
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": false,
+      "createStartMenuShortcut": true,
+      "runAfterFinish": true,
+      "shortcutName": "Daifugo",
+      "include": "build/installer.nsh"
+    },
+    "mac": {
+      "target": "dmg",
+      "icon": "build/icon.png",
+      "category": "public.app-category.games",
+      "extendInfo": {
+        "LSUIElement": true
+      }
+    },
+    "dmg": {
+      "artifactName": "Daifugo-Tray.dmg",
+      "title": "Daifugo"
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "khkim3115",
+      "repo": "Daifugo"
+    }
   }
 }
