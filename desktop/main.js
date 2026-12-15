@@ -9,6 +9,7 @@
 // - 스모크(--df-smoke, 런처 scripts/smoke.cjs 가 붙임)는 prepareSmoke 한 곳에서 준비하고 smoke/run.cjs 는 그때만 require 함.
 //   임시 프로필, ?smoke 진입, 기록 전용 열기, 원격 요청 기록과 취소, 콘솔 수집. 오류 상자는 띄우지 않음(stderr 와 exit 1)
 // - 시각은 모두 performance.now() 로 잼
+// - 원격 확인(호환 신호, macOS 새 버전)과 자동 업데이트(Windows)는 패키지이고 스모크가 아닐 때만 돎. electron-updater 는 startUpdater 의 판정 뒤에서만 require 함
 
 const { app, BrowserWindow, ClipboardItem, Menu, Tray, clipboard, dialog, ipcMain, nativeImage, net, protocol, screen, session, shell } = require('electron');
 const fs = require('node:fs');
@@ -26,20 +27,46 @@ const {
   secondInstanceAction,
 } = require('./lib/autostart.cjs');
 const { CHANNELS } = require('./lib/channels.cjs');
+const {
+  COMPAT_FIRST_DELAY_MS,
+  COMPAT_MAX_BYTES,
+  COMPAT_TIMEOUT_MS,
+  COMPAT_URL,
+  compareVersions,
+  isUpdateRequired,
+  nextCompatDelay,
+  parseCompat,
+  readRemoteText,
+} = require('./lib/compat.cjs');
 const { createGuardedIpc } = require('./lib/ipcGuard.cjs');
 const { FEEDBACK_URL, WEB_URL, externalHref } = require('./lib/links.cjs');
 const { createNavigationGuards } = require('./lib/navigation.cjs');
 const { denyDownload, isPermissionAllowed, selectNoCertificate } = require('./lib/permissions.cjs');
 const { DEFAULT_SIZE, MIN_SIZE, MOVE_TOLERANCE, isUserMove, placeWindow } = require('./lib/position.cjs');
-const { DEFAULT_SETTINGS, SETTINGS_FILE, createSaver, readSettings, writeSettings } = require('./lib/settings.cjs');
+const { DEFAULT_SETTINGS, OPACITY_STEPS, SETTINGS_FILE, THEMES, THEME_BACKGROUND, createSaver, readSettings, writeSettings } = require('./lib/settings.cjs');
 const { parseSmokeArgs } = require('./lib/smokeArgs.cjs');
 const { isLocalRequest } = require('./lib/smokeResult.cjs');
 const { parseTrayBuild } = require('./lib/trayBuildInfo.cjs');
-const { buildTrayMenuTemplate } = require('./lib/trayMenu.cjs');
+const { APP_LABEL, buildTrayMenuTemplate, titleLabel } = require('./lib/trayMenu.cjs');
+const {
+  EMPTY_UPDATE_VIEW,
+  LATEST_YML_URL,
+  RELEASES_URL,
+  UPDATE_CHECK_MS,
+  UPDATE_FIRST_DELAY_MS,
+  parseLatestYmlVersion,
+  shouldCheckRemote,
+  shouldStartUpdater,
+} = require('./lib/update.cjs');
 const { BLUR_GRACE_MS, deferredBlurAction, shouldReloadAfterCrash, shouldHideOnBlur, trayClickAction, trayDoubleClickAction } = require('./lib/windowPolicy.cjs');
 const { trayWindowPreferences } = require('./lib/windowPrefs.cjs');
 
 /** @typedef {import('./lib/settings.cjs').Settings} Settings */
+/** @typedef {import('./lib/update.cjs').UpdateView} UpdateView */
+/**
+ * 원격 글 읽기 하나(readRemoteText 결과, reject 없음). startRemoteChecks 가 판정 뒤 만듦
+ * @typedef {(url: string) => Promise<{ ok: true, text: string } | { ok: false, error: string }>} RemoteRead
+ */
 /** @typedef {{ x: number, y: number, width: number, height: number }} Rect */
 /** @typedef {'start' | 'tray' | 'menu' | 'second-instance'} ShowReason */
 /** @typedef {'blur' | 'request' | 'close' | 'toggle'} HideReason */
@@ -61,9 +88,10 @@ const { trayWindowPreferences } = require('./lib/windowPrefs.cjs');
 
 /** 개발 실행의 userData 폴더 이름(%APPDATA% 아래). 설치본과 저장소, 단일 인스턴스 잠금을 나눔 */
 const DEV_USER_DATA = 'Daifugo-dev';
-const WINDOW_TITLE = '대부호';
-const WINDOW_BACKGROUND = '#0f1f17';
+const WINDOW_TITLE = APP_LABEL;
 const STATUS_TEXT = Object.freeze({ 404: 'Not Found', 405: 'Method Not Allowed' });
+/** macOS 새 버전 첫 확인까지(시작 뒤 10초) */
+const MAC_FIRST_CHECK_MS = 10000;
 
 /**
  * 바깥에서 꽂는 연결점. record 는 결정 기록기, open 은 허용 주소를 여는 함수(없으면 shell.openExternal)
@@ -82,7 +110,7 @@ let trayWindow = null;
 let tray = null;
 /** @type {Record<string, unknown> | null} 검증한 tray-build.json(parseTrayBuild 의 info). 스모크 실행기가 읽음 */
 let trayBuild = null;
-/** before-quit 에서 켬. 그 전의 창 닫기는 숨김 */
+/** before-quit 과 업데이트 설치(installUpdate)에서 켬. 그 전의 창 닫기는 숨김 */
 let isQuitting = false;
 /** @type {Settings} 저장 설정. 바꿀 때는 새 객체로 바꿈 */
 let settings = { ...DEFAULT_SETTINGS };
@@ -116,6 +144,20 @@ let lastPlacedBounds = null;
 let placedSize = null;
 /** placeNow 가 setBounds 하는 중 */
 let placing = false;
+/** @type {UpdateView} 업데이트 상태(업데이트 필요, 받은 업데이트, macOS 새 버전). 바꿀 때는 setUpdateView 가 새 객체로 바꿈 */
+let updateView = EMPTY_UPDATE_VIEW;
+/** @type {ReturnType<typeof setTimeout> | null} 호환 신호 다음 확인 */
+let compatTimer = null;
+/** @type {ReturnType<typeof setTimeout> | null} macOS 새 버전 다음 확인 */
+let macCheckTimer = null;
+/** @type {ReturnType<typeof setInterval> | null} Windows 업데이트 확인 주기. 받은 뒤에는 멈춤 */
+let updaterTimer = null;
+/** 첫 확인 지연 타이머 */
+let updaterFirstTimer = null;
+/** @type {import('electron-updater').AppUpdater | null} 시작한 업데이터(Windows 설치본만) */
+let updater = null;
+/** installUpdate 가 설치를 시작함. 설치 시작이 실패하면(던짐, error 이벤트) isQuitting 과 함께 되돌림 */
+let installingUpdate = false;
 
 // 최상위(ready 전, 동기). 순서가 의미를 가짐
 // 0. 스모크 인자(smokeArgs, 위에서 읽음)가 틀리면 아무것도 만들지 않고 끝냄
@@ -153,6 +195,7 @@ if (userDataReady) {
     app.on('before-quit', () => {
       isQuitting = true;
       clearDeferredBlur();
+      clearUpdateTimers();
       flushSettings();
     });
     app.whenReady().then(() => onReady()).catch((err) => failReady(err));
@@ -161,7 +204,7 @@ if (userDataReady) {
 
 /**
  * ready 뒤 시작. 렌더러 검증과 색인, app:// 처리기, 세션 처리기, 인증서, 탐색 가드, IPC, (스모크 준비), 설정, 트레이, 창,
- * 자동 실행 첫 실행 처리, (스모크 시작) 순서. 모두 동기라 처리기가 첫 요청, 첫 탐색, 첫 IPC 보다 먼저 섬. 던지면 failReady 가 받음
+ * 자동 실행 첫 실행 처리, 원격 확인과 업데이트 시작, (스모크 시작) 순서. 모두 동기라 처리기가 첫 요청, 첫 탐색, 첫 IPC 보다 먼저 섬. 던지면 failReady 가 받음
  */
 function onReady() {
   Menu.setApplicationMenu(null);
@@ -190,6 +233,9 @@ function onReady() {
   screen.on('display-added', () => placeIfShown());
   screen.on('display-removed', () => placeIfShown());
   screen.on('display-metrics-changed', () => placeIfShown());
+  // 패키지이고 스모크가 아닐 때만 돎(판정은 각 함수 맨 앞)
+  startRemoteChecks();
+  startUpdater();
   if (smokeRun !== null) smokeRun.start();
 }
 
@@ -374,8 +420,18 @@ function appInfo() {
     electron: process.versions.electron,
     chrome: process.versions.chrome,
     platform: process.platform,
-    pinned: settings.pinned,
+    ...viewState(),
   };
+}
+
+/** 화면 상태(src/tray/desktop.ts 의 TrayViewState). updateRequired 는 호환 신호 판정 */
+function viewState() {
+  return { pinned: settings.pinned, theme: settings.theme, updateRequired: updateView.required };
+}
+
+/** 렌더러로 상태 전체를 보냄 */
+function sendState() {
+  sendToTray(CHANNELS.state, viewState());
 }
 
 // 스모크
@@ -530,6 +586,154 @@ function setAutostart(on) {
   refreshTrayMenu();
 }
 
+// 호환 신호와 업데이트
+
+/**
+ * 원격 확인 시작(패키지이고 스모크가 아닐 때만). 호환 신호는 모든 OS, 새 버전 알림은 macOS 만.
+ * 원격 읽기는 판정 뒤 여기서 만든 read 하나로만 함(시간 제한, 크기 제한, reject 없음)
+ */
+function startRemoteChecks() {
+  if (!shouldCheckRemote({ isPackaged: app.isPackaged, smoke: smokeArgs.enabled })) return;
+  /** @type {RemoteRead} */
+  const read = (url) => readRemoteText(net.fetch, url, { timeoutMs: COMPAT_TIMEOUT_MS, maxBytes: COMPAT_MAX_BYTES });
+  compatTimer = setTimeout(() => runCheck(() => checkCompat(read)), COMPAT_FIRST_DELAY_MS);
+  if (process.platform === 'darwin') macCheckTimer = setTimeout(() => runCheck(() => checkMacNewer(read)), MAC_FIRST_CHECK_MS);
+}
+
+/**
+ * 확인 하나를 돌림. 던지면 한 줄 남김(다음 확인은 상태를 바꾸기 전에 이미 예약함)
+ * @param {() => Promise<void>} check
+ */
+function runCheck(check) {
+  check().catch((err) => logError(`remote: ${errorText(err)}`));
+}
+
+/**
+ * 호환 신호 한 번 확인. 다음 확인을 먼저 예약하고(nextCompatDelay) 성공일 때만 업데이트 필요 여부를 바꿈. 실패면 지난 값 유지
+ * @param {RemoteRead} read
+ */
+async function checkCompat(read) {
+  compatTimer = null;
+  const res = await read(COMPAT_URL);
+  if (isQuitting) return;
+  const parsed = res.ok ? parseCompat(res.text) : res;
+  compatTimer = setTimeout(() => runCheck(() => checkCompat(read)), nextCompatDelay(parsed.ok));
+  if (!parsed.ok) {
+    logError(`compat: ${parsed.error}`);
+    return;
+  }
+  setUpdateView({ required: isUpdateRequired(app.getVersion(), parsed.minTrayVersion) });
+}
+
+/**
+ * macOS 새 버전 한 번 확인. latest.yml 의 버전이 지금보다 높으면 macNewer 로 둠. 다음 확인은 UPDATE_CHECK_MS 뒤. 못 읽으면 지난 값 유지
+ * @param {RemoteRead} read
+ */
+async function checkMacNewer(read) {
+  macCheckTimer = null;
+  const res = await read(LATEST_YML_URL);
+  if (isQuitting) return;
+  macCheckTimer = setTimeout(() => runCheck(() => checkMacNewer(read)), UPDATE_CHECK_MS);
+  const version = res.ok ? parseLatestYmlVersion(res.text) : null;
+  if (version === null) {
+    logError(`latest.yml: ${res.ok ? '버전 줄이 없거나 형식이 틀림' : res.error}`);
+    return;
+  }
+  setUpdateView({ macNewer: compareVersions(version, app.getVersion()) === 1 ? version : null });
+}
+
+/**
+ * 업데이트 상태 일부를 바꿈. 새 얼린 객체로 바꾸고, 바뀐 값이 있으면 메뉴를, required 가 바뀌면 렌더러 상태도 갱신함
+ * @param {Partial<UpdateView>} patch
+ */
+function setUpdateView(patch) {
+  const prev = updateView;
+  const next = Object.freeze({ ...prev, ...patch });
+  if (next.required === prev.required && next.downloaded === prev.downloaded && next.macNewer === prev.macNewer) return;
+  updateView = next;
+  if (next.required !== prev.required) sendState();
+  refreshTrayMenu();
+}
+
+/**
+ * Windows 자동 업데이트(설치본, 스모크 아님). electron-updater 는 판정 뒤 여기서만 불러옴(개발 실행과 스모크는 모듈을 읽지 않음).
+ * 첫 확인은 UPDATE_FIRST_DELAY_MS 뒤, 그 뒤 UPDATE_CHECK_MS 마다 확인하고, 받아 두면 메뉴에 설치 항목을 띄우고 확인을 멈춤. 오류는 한 줄 남기기만 함.
+ * 시작이 던져도 앱은 자동 업데이트 없이 계속 뜸(onReady 로 번지면 오류 창과 종료가 매번 반복됨)
+ */
+function startUpdater() {
+  if (!shouldStartUpdater({ platform: process.platform, isPackaged: app.isPackaged, smoke: smokeArgs.enabled })) return;
+  try {
+    const { autoUpdater } = require('electron-updater');
+    autoUpdater.autoDownload = true;
+    autoUpdater.autoInstallOnAppQuit = false;
+    // 태그가 tray-vX.Y.Z 라 semver 가 아님. 켜면 릴리스를 건너뜀
+    autoUpdater.allowPrerelease = false;
+    autoUpdater.on('update-downloaded', (info) => {
+      stopUpdaterChecks();
+      setUpdateView({ downloaded: info.version });
+    });
+    autoUpdater.on('error', (err) => {
+      // 설치 시작이 실패하면 앱이 끝나지 않으므로 종료 표시를 되돌림(downloaded 는 둬서 메뉴 항목이 남음)
+      if (installingUpdate) {
+        isQuitting = false;
+        installingUpdate = false;
+      }
+      logError(`updater: ${errorText(err)}`);
+    });
+    updater = autoUpdater;
+    const check = () => {
+      // 거절은 error 이벤트가 이미 남김. 받기 약속의 거절도 같은 이벤트로 남으므로 삼킴
+      autoUpdater.checkForUpdates().catch(() => null).then((r) => {
+        if (r && r.downloadPromise) r.downloadPromise.catch(() => {});
+      });
+    };
+    updaterFirstTimer = setTimeout(() => {
+      updaterFirstTimer = null;
+      check();
+    }, UPDATE_FIRST_DELAY_MS);
+    updaterTimer = setInterval(check, UPDATE_CHECK_MS);
+  } catch (err) {
+    stopUpdaterChecks();
+    updater = null;
+    logError(`updater: ${errorText(err)}`);
+  }
+}
+
+/**
+ * 받은 업데이트 설치(메뉴). 조용히 설치하고(isSilent) 끝나면 다시 띄움(isForceRunAfter). NSIS 는 설치기를 띄우고 app.quit() 을 부르며
+ * before-quit 이 창을 닫기 전에 옴. isQuitting 을 먼저 켜 두는 것은 close 처리기가 종료를 막지 않게 하는 방어임.
+ * 설치 시작이 실패하면 앱이 끝나지 않으므로 되돌림(던지면 여기서, 실패를 error 이벤트로 알리면 startUpdater 의 처리기에서)
+ */
+function installUpdate() {
+  if (updater === null || updateView.downloaded === null) return;
+  installingUpdate = true;
+  isQuitting = true;
+  try {
+    updater.quitAndInstall(true, true);
+  } catch (err) {
+    isQuitting = false;
+    installingUpdate = false;
+    logError(`updater: ${errorText(err)}`);
+  }
+}
+
+/** Windows 업데이트 확인 주기를 멈춤 */
+function stopUpdaterChecks() {
+  if (updaterFirstTimer !== null) clearTimeout(updaterFirstTimer);
+  updaterFirstTimer = null;
+  if (updaterTimer !== null) clearInterval(updaterTimer);
+  updaterTimer = null;
+}
+
+/** 원격 확인과 업데이트 타이머를 모두 지움(종료 때) */
+function clearUpdateTimers() {
+  if (compatTimer !== null) clearTimeout(compatTimer);
+  if (macCheckTimer !== null) clearTimeout(macCheckTimer);
+  compatTimer = null;
+  macCheckTimer = null;
+  stopUpdaterChecks();
+}
+
 // 트레이
 
 /** 트레이 아이콘과 툴팁. Windows 는 좌클릭이 팝업 토글이고 우클릭마다 메뉴를 새로 만들어 띄움. 그 밖은 메뉴를 붙임 */
@@ -538,7 +742,7 @@ function createTray() {
   const icon = nativeImage.createFromPath(iconPath).resize({ width: 16, height: 16 });
   if (icon.isEmpty()) logError(`tray icon: 빈 이미지 (${iconPath})`);
   tray = new Tray(icon);
-  tray.setToolTip(WINDOW_TITLE);
+  tray.setToolTip(titleLabel(app.getVersion()));
   if (process.platform === 'win32') {
     tray.on('click', () => onTrayClick());
     tray.on('double-click', () => onTrayDoubleClick());
@@ -559,16 +763,23 @@ function buildMenuTemplate() {
       autostart: managed && autostartChecked({ platform, loginItem, settings }),
       canAutostart: managed,
       pinned: settings.pinned,
+      theme: settings.theme,
+      opacity: settings.opacity,
       hasSavedBounds: settings.bounds !== null,
+      update: updateView,
     },
     {
       open: () => showWindow('menu'),
       toggleAutostart: (on) => setAutostart(on),
       togglePin: (on) => setPinned(on),
+      setTheme: (theme) => setTheme(theme),
+      setOpacity: (step) => setOpacity(step),
       resetPosition: () => resetPosition(),
       openWeb: () => openExternal(WEB_URL),
       openFeedback: () => openExternal(FEEDBACK_URL),
       quit: () => app.quit(),
+      installUpdate: () => installUpdate(),
+      openReleases: () => openExternal(RELEASES_URL),
     },
   );
 }
@@ -635,9 +846,10 @@ function createWindow() {
     skipTaskbar: true,
     alwaysOnTop: true,
     title: WINDOW_TITLE,
-    backgroundColor: WINDOW_BACKGROUND,
+    backgroundColor: THEME_BACKGROUND[settings.theme],
     webPreferences: trayWindowPreferences(path.join(__dirname, 'preload.js')),
   });
+  win.setOpacity(settings.opacity / 100);
   trayWindow = win;
   win.once('ready-to-show', () => {
     if (!startHidden) showWindow('start');
@@ -752,14 +964,41 @@ function getInGame() {
 }
 
 /**
- * 창 고정(바깥을 눌러도 숨지 않음). 렌더러 단추와 트레이 메뉴가 같이 쓰고, 바꿀 때마다 렌더러에 df-pinned 를 보냄
+ * 창 고정(바깥을 눌러도 숨지 않음). 렌더러 단추와 트레이 메뉴가 같이 쓰고, 바꿀 때마다 렌더러에 상태 전체를 보냄
  * @param {unknown} on
  */
 function setPinned(on) {
   if (typeof on !== 'boolean') return;
   settings = { ...settings, pinned: on };
   saveSettings();
-  sendToTray(CHANNELS.pinned, on);
+  sendState();
+  refreshTrayMenu();
+}
+
+/**
+ * 테마(dark, light). 단계 밖 값은 무시. 창 바탕색, 렌더러 상태, 트레이 메뉴를 함께 갱신
+ * @param {unknown} theme
+ */
+function setTheme(theme) {
+  if (typeof theme !== 'string' || !THEMES.includes(theme)) return;
+  settings = { ...settings, theme: /** @type {'dark' | 'light'} */ (theme) };
+  const win = liveWindow();
+  if (win !== null) win.setBackgroundColor(THEME_BACKGROUND[settings.theme]);
+  saveSettings();
+  sendState();
+  refreshTrayMenu();
+}
+
+/**
+ * 창 투명도(%). OPACITY_STEPS 의 단계만 받음
+ * @param {unknown} step
+ */
+function setOpacity(step) {
+  if (typeof step !== 'number' || !OPACITY_STEPS.includes(step)) return;
+  settings = { ...settings, opacity: step };
+  const win = liveWindow();
+  if (win !== null) win.setOpacity(step / 100);
+  saveSettings();
   refreshTrayMenu();
 }
 

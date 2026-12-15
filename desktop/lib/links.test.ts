@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 const require = createRequire(import.meta.url);
 const { externalHref, WEB_URL, FEEDBACK_URL } = require('./links.cjs');
+const { RELEASES_URL } = require('./update.cjs');
 
 describe('externalHref', () => {
   it('허용 주소는 그대로', () => {
@@ -14,6 +15,7 @@ describe('externalHref', () => {
   it('상수가 허용 목록을 통과', () => {
     expect(externalHref(WEB_URL)).toBe(WEB_URL);
     expect(externalHref(FEEDBACK_URL)).toBe(FEEDBACK_URL);
+    expect(externalHref(RELEASES_URL)).toBe(RELEASES_URL);
   });
   it.each([
     'http://khkim3115.github.io/',

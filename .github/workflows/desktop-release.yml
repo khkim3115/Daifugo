@@ -1,0 +1,260 @@
+name: Desktop release
+
+# 트레이 앱(desktop/) 패키징 검사와 릴리스 업로드
+# - 작업 브랜치 push, main 대상 PR, 수동 실행: Windows 설치 파일과 macOS dmg 를 만들어 검사하고 워크플로 아티팩트로 올림(드라이런)
+# - tray-vX.Y.Z 릴리스 publish: 같은 검사 뒤 publish 잡이 네 파일(exe, blockmap, latest.yml, dmg)을 그 릴리스에 올림. 다른 태그의 릴리스는 건너뜀
+on:
+  push:
+    branches-ignore: [main]
+    paths:
+      - 'desktop/**'
+      - 'src/tray/**'
+      - 'tray.html'
+      - 'vite.tray.config.ts'
+      - 'scripts/trayBuild.ts'
+      - '.github/workflows/desktop-release.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'desktop/**'
+      - 'src/tray/**'
+      - 'tray.html'
+      - 'vite.tray.config.ts'
+      - 'scripts/trayBuild.ts'
+      - '.github/workflows/desktop-release.yml'
+  workflow_dispatch:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+# ref 마다 하나. 브랜치는 새 push 가 앞 실행을 끊고, 릴리스 실행은 끊지 않음
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'release' }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  windows:
+    if: github.event_name != 'release' || startsWith(github.event.release.tag_name, 'tray-v')
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            desktop/package-lock.json
+      - run: npm ci
+      # 릴리스는 repo Variables 의 Supabase 값으로 빌드함. 비었으면 온라인이 꺼진 설치 파일이 나가므로 빌드 전에 멈춤
+      - name: 릴리스 Supabase 값 확인
+        if: github.event_name == 'release'
+        env:
+          SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
+            echo "::error::repo Variables VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY 가 비었음"
+            exit 1
+          fi
+      # 태그는 tray-v + desktop/package.json version. 다르면 릴리스와 latest.yml 버전이 어긋남
+      - name: 릴리스 태그와 버전 확인
+        if: github.event_name == 'release'
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          ver="$(node -p "require('./desktop/package.json').version")"
+          if [ "$TAG" != "tray-v$ver" ]; then
+            echo "::error::태그 $TAG 가 tray-v$ver (desktop/package.json version) 와 다름"
+            exit 1
+          fi
+      - name: 트레이 빌드(릴리스 값)
+        if: github.event_name == 'release'
+        run: npm run build:tray
+        env:
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+      # 가짜 값은 이 단계 env 에만 둠(ci.yml tray-smoke 와 같음). 온라인 화면이 켜진 번들을 만들기 위함
+      - name: 트레이 빌드(가짜 값)
+        if: github.event_name != 'release'
+        run: npm run build:tray
+        env:
+          VITE_SUPABASE_URL: https://ci.invalid
+          VITE_SUPABASE_ANON_KEY: ci-dummy-anon-key
+      - run: npm --prefix desktop ci
+      # Electron 은 패키징 도구가 따로 내려받음. 릴리스 업로드는 publish 잡만 함(dist 스크립트가 패키징 도구의 업로드를 끔)
+      - name: 패키징(NSIS)
+        run: npm --prefix desktop run dist -- --win
+        env:
+          # 서명 인증서 없음. 자동 탐색을 꺼 서명 시도를 막음
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+      # publish 잡이 올릴 세 파일. 이름이 틀리면 드라이런에서 실패함
+      - name: 산출물 확인
+        run: |
+          ls -la desktop/release
+          for f in desktop/release/Daifugo-Tray-Setup.exe desktop/release/Daifugo-Tray-Setup.exe.blockmap desktop/release/latest.yml; do
+            test -s "$f" || { echo "::error::$f 없음"; exit 1; }
+          done
+          ver="$(node -p "require('./desktop/package.json').version")"
+          meta="$(tr -d '\r' < desktop/release/latest.yml)"
+          grep -qx "version: $ver" <<<"$meta" || { echo "::error::latest.yml 의 version 이 $ver 가 아님"; exit 1; }
+          grep -qx "path: Daifugo-Tray-Setup.exe" <<<"$meta" || { echo "::error::latest.yml 의 path 가 설치 파일 이름과 다름"; exit 1; }
+      - name: asar, renderer 확인
+        run: |
+          R=desktop/release/win-unpacked/resources
+          for f in app.asar app-update.yml renderer/tray.html renderer/tray-build.json; do
+            test -f "$R/$f" || { echo "::error::resources/$f 없음"; exit 1; }
+          done
+          # Windows 는 역슬래시로 찍으므로 / 로 바꿔 봄
+          list="$(node desktop/node_modules/@electron/asar/bin/asar.mjs list "$R/app.asar" | tr -d '\r' | tr '\\' '/')"
+          for f in /main.js /preload.js /package.json /lib/channels.cjs /smoke/run.cjs /node_modules/electron-updater/package.json; do
+            grep -qxF "$f" <<<"$list" || { echo "::error::app.asar 에 $f 없음"; exit 1; }
+          done
+          if grep -qE '^/(scripts|release|smoke-out)(/|$)|\.test\.ts$' <<<"$list"; then
+            echo "::error::app.asar 에 패키지 밖 파일이 들어감"
+            exit 1
+          fi
+      # 값은 desktop/lib/packConfig.cjs 의 FUSE_FLAGS. 색 코드를 지우고 봄
+      - name: fuses 확인
+        run: |
+          out="$(node desktop/node_modules/@electron/fuses/dist/bin.js read --app desktop/release/win-unpacked/Daifugo.exe | sed -E $'s/\x1b\\[[0-9;]*m//g' | tr -d '\r')"
+          echo "$out"
+          for want in 'RunAsNode is Disabled' 'EnableNodeOptionsEnvironmentVariable is Disabled' 'EnableNodeCliInspectArguments is Disabled' 'OnlyLoadAppFromAsar is Enabled'; do
+            grep -qxE "[[:space:]]*$want" <<<"$out" || { echo "::error::fuse 가 다름: $want"; exit 1; }
+          done
+      # 패키지 앱을 임시 프로필로 띄워 필수 검사를 돌림
+      - name: 패키지 앱 스모크
+        run: npm --prefix desktop run smoke -- --exe=release/win-unpacked/Daifugo.exe
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Daifugo-Tray-Setup
+          path: |
+            desktop/release/Daifugo-Tray-Setup.exe
+            desktop/release/Daifugo-Tray-Setup.exe.blockmap
+            desktop/release/latest.yml
+          if-no-files-found: error
+      # 실패해도 스모크 요약, 결과, 화면 캡처를 남김
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: tray-smoke-packaged
+          path: desktop/smoke-out
+          if-no-files-found: warn
+
+  # 서명 인증서가 없어 ad-hoc 서명(after-pack 훅)으로만 만듦. 자동 업데이트 없이 dmg 만 올림
+  mac:
+    if: github.event_name != 'release' || startsWith(github.event.release.tag_name, 'tray-v')
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            desktop/package-lock.json
+      - run: npm ci
+      - name: 릴리스 Supabase 값 확인
+        if: github.event_name == 'release'
+        env:
+          SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
+            echo "::error::repo Variables VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY 가 비었음"
+            exit 1
+          fi
+      - name: 릴리스 태그와 버전 확인
+        if: github.event_name == 'release'
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          ver="$(node -p "require('./desktop/package.json').version")"
+          if [ "$TAG" != "tray-v$ver" ]; then
+            echo "::error::태그 $TAG 가 tray-v$ver (desktop/package.json version) 와 다름"
+            exit 1
+          fi
+      - name: 트레이 빌드(릴리스 값)
+        if: github.event_name == 'release'
+        run: npm run build:tray
+        env:
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+      - name: 트레이 빌드(가짜 값)
+        if: github.event_name != 'release'
+        run: npm run build:tray
+        env:
+          VITE_SUPABASE_URL: https://ci.invalid
+          VITE_SUPABASE_ANON_KEY: ci-dummy-anon-key
+      - run: npm --prefix desktop ci
+      - name: 패키징(dmg)
+        run: npm --prefix desktop run dist -- --mac
+        env:
+          # Developer ID 인증서를 찾지 않음. ad-hoc 서명은 after-pack 훅이 함
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+      # publish 잡이 올릴 dmg 와 검사할 .app(러너 아키텍처에 따라 mac 또는 mac-arm64 폴더)
+      - name: 산출물 확인
+        run: |
+          ls -la desktop/release
+          test -s desktop/release/Daifugo-Tray.dmg || { echo "::error::desktop/release/Daifugo-Tray.dmg 없음"; exit 1; }
+          shopt -s nullglob
+          apps=(desktop/release/mac*/Daifugo.app)
+          [ "${#apps[@]}" -eq 1 ] || { echo "::error::Daifugo.app 이 하나가 아님: ${apps[*]}"; exit 1; }
+          R="${apps[0]}/Contents/Resources"
+          for f in app.asar renderer/tray.html renderer/tray-build.json; do
+            test -f "$R/$f" || { echo "::error::Contents/Resources/$f 없음"; exit 1; }
+          done
+          echo "MAC_APP=${apps[0]}" >> "$GITHUB_ENV"
+      - name: 서명 확인
+        run: codesign --verify --deep --strict --verbose=2 "$MAC_APP"
+      - name: fuses 확인
+        run: |
+          out="$(node desktop/node_modules/@electron/fuses/dist/bin.js read --app "$MAC_APP" | sed -E $'s/\x1b\\[[0-9;]*m//g' | tr -d '\r')"
+          echo "$out"
+          for want in 'RunAsNode is Disabled' 'EnableNodeOptionsEnvironmentVariable is Disabled' 'EnableNodeCliInspectArguments is Disabled' 'OnlyLoadAppFromAsar is Enabled'; do
+            grep -qxE "[[:space:]]*$want" <<<"$out" || { echo "::error::fuse 가 다름: $want"; exit 1; }
+          done
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Daifugo-Tray-dmg
+          path: desktop/release/Daifugo-Tray.dmg
+          if-no-files-found: error
+
+  # tray-v 릴리스에만 돎. 두 잡의 아티팩트를 받아 그 릴리스에 올림(다시 돌리면 --clobber 로 덮음)
+  publish:
+    needs: [windows, mac]
+    if: github.event_name == 'release' && startsWith(github.event.release.tag_name, 'tray-v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: Daifugo-Tray-Setup
+          path: assets
+      - uses: actions/download-artifact@v7
+        with:
+          name: Daifugo-Tray-dmg
+          path: assets
+      - name: 릴리스에 올림
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          ls -la assets
+          gh release upload "$TAG" \
+            assets/Daifugo-Tray-Setup.exe \
+            assets/Daifugo-Tray-Setup.exe.blockmap \
+            assets/latest.yml \
+            assets/Daifugo-Tray.dmg \
+            --clobber --repo ${{ github.repository }}

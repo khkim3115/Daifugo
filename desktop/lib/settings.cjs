@@ -11,9 +11,17 @@ const nodePath = require('node:path');
  * @property {Rect | null} bounds 사용자가 옮기거나 키운 창 사각형
  * @property {boolean} autostartDefaultApplied 자동 실행 기본값을 이미 적용함(첫 실행 아님)
  * @property {boolean} macAutostart macOS 체크 상태(Windows 는 OS 가 원본)
+ * @property {'dark' | 'light'} theme 화면 테마
+ * @property {100 | 80 | 60 | 40} opacity 창 투명도(%)
  */
 
 const SETTINGS_FILE = 'settings.json';
+
+const THEMES = Object.freeze(['dark', 'light']);
+/** 투명도 단계(%). 단계 밖 값은 100 */
+const OPACITY_STEPS = Object.freeze([100, 80, 60, 40]);
+/** 테마별 창 바탕색(무채색) */
+const THEME_BACKGROUND = Object.freeze({ dark: '#0b0b0d', light: '#f4f4f5' });
 
 /** @type {Readonly<Settings>} */
 const DEFAULT_SETTINGS = Object.freeze({
@@ -21,6 +29,8 @@ const DEFAULT_SETTINGS = Object.freeze({
   bounds: null,
   autostartDefaultApplied: false,
   macAutostart: false,
+  theme: 'dark',
+  opacity: 100,
 });
 
 /**
@@ -47,6 +57,16 @@ function normalizeBounds(v) {
 }
 
 /**
+ * 단계(100, 80, 60, 40)에 있는 숫자만 그대로, 아니면 100
+ * @param {unknown} v
+ * @returns {100 | 80 | 60 | 40}
+ */
+function normalizeOpacity(v) {
+  const step = OPACITY_STEPS.find((n) => n === v);
+  return /** @type {100 | 80 | 60 | 40} */ (step ?? 100);
+}
+
+/**
  * 믿을 수 없는 값을 설정으로 만듦. 아는 키만 담고 틀린 키는 그 키만 기본값
  * @param {unknown} raw
  * @returns {Settings}
@@ -58,6 +78,8 @@ function normalizeSettings(raw) {
     bounds: normalizeBounds(src.bounds),
     autostartDefaultApplied: src.autostartDefaultApplied === true,
     macAutostart: src.macAutostart === true,
+    theme: src.theme === 'light' ? 'light' : 'dark',
+    opacity: normalizeOpacity(src.opacity),
   };
 }
 
@@ -144,4 +166,4 @@ function createSaver({ write, delayMs = 300, timers = { setTimeout, clearTimeout
   return { schedule, flush };
 }
 
-module.exports = { SETTINGS_FILE, DEFAULT_SETTINGS, normalizeSettings, readSettings, writeSettings, createSaver };
+module.exports = { SETTINGS_FILE, DEFAULT_SETTINGS, THEMES, OPACITY_STEPS, THEME_BACKGROUND, normalizeSettings, readSettings, writeSettings, createSaver };

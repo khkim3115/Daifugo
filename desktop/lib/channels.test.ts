@@ -76,13 +76,13 @@ afterEach(() => {
 
 describe('channels.cjs', () => {
   it('브리지 키와 채널 값', () => {
-    expect([...DF_DESKTOP_KEYS]).toEqual(['getAppInfo', 'hide', 'onPinned', 'setInGame', 'setPinned']);
+    expect([...DF_DESKTOP_KEYS]).toEqual(['getAppInfo', 'hide', 'onState', 'setInGame', 'setPinned']);
     expect(CHANNELS).toEqual({
       appInfo: 'df-app-info',
       setInGame: 'df-set-in-game',
       setPinned: 'df-set-pinned',
       hide: 'df-hide',
-      pinned: 'df-pinned',
+      state: 'df-state',
       smokePreload: 'df-smoke-preload',
       smokeCsp: 'df-smoke-csp',
     });
@@ -113,6 +113,12 @@ describe('preload.js 글자', () => {
     const known = new Set(Object.values(CHANNELS));
     for (const channel of used) expect(known.has(channel), channel).toBe(true);
     for (const channel of Object.values(CHANNELS)) expect(used.has(channel), channel).toBe(true);
+  });
+
+  it("preload 에 'df-state' 가 있고 'df-pinned', onPinned 는 없음", () => {
+    expect(CODE).toContain("'df-state'");
+    expect(CODE).not.toContain("'df-pinned'");
+    expect(CODE).not.toContain('onPinned');
   });
 
   it('ipcRenderer 를 그대로 노출하지 않음', () => {
@@ -146,24 +152,26 @@ describe.each(['', '?smoke'])('브리지 동작, location.search %j', (search) =
     expect(send.mock.calls).toEqual([[CHANNELS.setInGame, true], [CHANNELS.setPinned, false], [CHANNELS.hide]]);
   });
 
-  it('onPinned 는 불리언만 넘기고 해제 함수가 같은 리스너를 뗌', () => {
+  it('onState 는 받은 값을 고치지 않고 넘기고 해제 함수가 같은 리스너를 뗌', () => {
     const { bridge, on, removeListener } = runPreload(search);
     const cb = vi.fn();
-    const off = bridge.onPinned(cb) as () => void;
+    const off = bridge.onState(cb) as () => void;
     expect(on).toHaveBeenCalledTimes(1);
     const [channel, listener] = on.mock.calls[0] as [string, Listener];
-    expect(channel).toBe(CHANNELS.pinned);
-    listener({ sender: '이벤트 객체' }, true);
-    listener({ sender: '이벤트 객체' }, false);
-    expect(cb.mock.calls).toEqual([[true], [false]]);
+    expect(channel).toBe(CHANNELS.state);
+    const first = { pinned: true, theme: 'light', updateRequired: false };
+    listener({ sender: '이벤트 객체' }, first);
+    listener({ sender: '이벤트 객체' }, 'x');
+    expect(cb.mock.calls).toEqual([[first], ['x']]);
+    expect(cb.mock.calls[0]?.[0]).toBe(first);
     expect(typeof off).toBe('function');
     off();
-    expect(removeListener.mock.calls).toEqual([[CHANNELS.pinned, listener]]);
+    expect(removeListener.mock.calls).toEqual([[CHANNELS.state, listener]]);
   });
 
-  it('onPinned 에 함수가 아닌 값이면 걸지 않음', () => {
+  it('onState 에 함수가 아닌 값이면 걸지 않음', () => {
     const { bridge, on } = runPreload(search);
-    const off = bridge.onPinned('함수 아님') as () => void;
+    const off = bridge.onState('함수 아님') as () => void;
     expect(on).not.toHaveBeenCalled();
     expect(() => off()).not.toThrow();
   });

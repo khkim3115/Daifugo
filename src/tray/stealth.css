@@ -1,0 +1,374 @@
+/* 트레이 전용 무채색 화면(설계 2026-12-15-tray-stealth-design.md 2절). 트레이 빌드에만 들어감(main.tsx 에서 tray.css 뒤 import)
+   웹 CSS 변수를 무채색으로 덮고 글자, 카드, 간격을 280x400 창에 맞춤. 어두움이 기본, 밝음은 :root[data-theme='light'] */
+:root {
+  color-scheme: dark;
+  font-size: 12px;
+  font-family: 'Segoe UI', system-ui, 'Malgun Gothic', sans-serif;
+  accent-color: #71717a;
+  --bg: #0b0b0d;
+  --felt: #151518;
+  --felt-2: #1d1d21;
+  --panel: #151518;
+  --panel2: #1d1d21;
+  --panel3: #26262b;
+  --line: #2a2a2f;
+  --fg: #c6c6cd;
+  --dim: #71717a;
+  --emph: #d7d7de;
+  --hold: #56565f;
+  --gold: #a1a1aa;
+  --hot: #a1a1aa;
+  --red: #e4e4e7;
+  --card: #1d1d21;
+  --suit-black: #9a9aa3;
+}
+:root[data-theme='light'] {
+  color-scheme: light;
+  accent-color: #8a8a93;
+  --bg: #f4f4f5;
+  --felt: #ffffff;
+  --felt-2: #f1f1f3;
+  --panel: #ffffff;
+  --panel2: #f1f1f3;
+  --panel3: #e6e6e9;
+  --line: #d8d8dd;
+  --fg: #3f3f46;
+  --dim: #8a8a93;
+  --emph: #18181b;
+  --hold: #a8a8b0;
+  --gold: #71717a;
+  --hot: #71717a;
+  --red: #8a8a93;
+  --card: #ffffff;
+  --suit-black: #3f3f46;
+}
+/* 브라우저 기본 파란 선택, 포커스 표시를 회색으로 */
+::selection {
+  background: var(--hold);
+  color: var(--emph);
+}
+:focus-visible {
+  outline: 1px solid var(--hold);
+  outline-offset: 1px;
+}
+
+/* 공통 */
+button {
+  background: var(--panel2);
+  border-radius: 4px;
+  padding: 3px 10px;
+}
+button.primary {
+  background: var(--panel3);
+  color: var(--emph);
+  border-color: var(--hold);
+  font-weight: 600;
+}
+button.link {
+  color: var(--dim);
+}
+input,
+select {
+  background: var(--bg);
+  border-radius: 4px;
+  padding: 3px 6px;
+}
+.page {
+  padding: 4px 4px 8px;
+}
+h1 {
+  font-size: 1.15rem;
+  color: var(--emph);
+}
+h2 {
+  font-size: 1rem;
+  margin-bottom: 6px;
+}
+/* 홈의 게임 이름과 소개 문장 */
+.home-head h1,
+.lead {
+  display: none;
+}
+.panel {
+  border-radius: 6px;
+  padding: 8px;
+  margin: 6px 0;
+}
+.tag,
+.badge,
+.chip {
+  font-size: 0.8rem;
+  padding: 0 5px;
+  border-radius: 3px;
+  background: var(--panel2);
+}
+.tag {
+  margin-left: 4px;
+}
+.tag.hot,
+.chip.hot {
+  background: var(--panel3);
+  color: var(--emph);
+  border-color: var(--hold);
+}
+.tag.bot {
+  color: var(--dim);
+  border-color: var(--line);
+}
+.badge.mode {
+  color: var(--emph);
+  border-color: var(--hold);
+}
+.mode-row {
+  grid-template-columns: 1fr;
+}
+.mode-choice {
+  padding: 6px;
+  border-radius: 4px;
+}
+.mode-choice.on {
+  background: var(--panel2);
+  border-color: var(--hold);
+}
+.number-row {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.code-panel {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.code {
+  font-size: 1.3rem;
+  color: var(--emph);
+}
+.lobby-players {
+  margin: 0;
+  padding-left: 18px;
+}
+.error {
+  color: var(--emph);
+}
+
+/* 판 */
+.table {
+  background: var(--bg);
+  min-height: 0;
+}
+/* 머리 줄: 규칙 표시가 남는 폭을 쓰고 나가기 단추는 한 줄. 나가기 확인은 넓으면 다음 줄로 감 */
+.room-head {
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+}
+.room-head > :first-child {
+  flex: 1 1 0;
+}
+.room-head > button,
+.leave-confirm button {
+  flex: none;
+  white-space: nowrap;
+}
+.leave-confirm {
+  flex: 1 1 auto;
+  gap: 6px;
+}
+.rule-badges {
+  gap: 3px;
+}
+.state-chips {
+  margin: 3px 0;
+  gap: 4px;
+}
+.seats {
+  grid-template-columns: 1fr 1fr;
+  gap: 3px;
+}
+/* 다른 자리 한 칸: 이름(넘치면 말줄임), 남은 장수, 차례와 남은 초 */
+.seat {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  min-height: 0;
+  padding: 2px 5px;
+  border-width: 1px;
+  border-radius: 4px;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.seat.turn {
+  border-color: var(--hold);
+  box-shadow: none;
+  background: var(--panel2);
+}
+.seat-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.seat-meta {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  margin: 0;
+}
+.seat-meta .tag {
+  margin-left: 0;
+}
+.seat-status {
+  flex: none;
+  margin-left: auto;
+  min-height: 0;
+  font-size: 0.8rem;
+  color: var(--emph);
+}
+.card-back {
+  width: auto;
+  height: auto;
+  background: none;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+}
+.card-back-count {
+  background: none;
+  color: var(--fg);
+  font-size: 0.85rem;
+  padding: 0 3px;
+}
+/* 바닥: 카드와 누가 낸 패인지를 한 줄에 둠 */
+.floor {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 2px 8px;
+  margin: 4px 0;
+  min-height: 0;
+  padding: 4px;
+  border-radius: 4px;
+}
+.floor-meta,
+.floor-empty {
+  margin-top: 0;
+  font-size: 0.85rem;
+}
+.me {
+  padding: 4px 3px 5px;
+  border-width: 1px;
+  border-radius: 4px;
+}
+.me.turn {
+  border-color: var(--hold);
+}
+.me-head {
+  margin-bottom: 4px;
+  white-space: nowrap;
+}
+/* 내 이름과 남의 차례 표시는 넘치면 말줄임, 꼬리표는 그대로 */
+.me-head > * {
+  flex: none;
+}
+.me-head > strong,
+.me-head > .dim {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.me-head .tag {
+  margin-left: 0;
+}
+/* 6명 판 손패 9장이 스크롤 막대가 있어도 한 줄에 들어가게 가로 간격은 1px */
+.hand {
+  gap: 3px 1px;
+}
+.actions {
+  margin-top: 5px;
+  gap: 6px;
+}
+.log {
+  display: none;
+}
+/* 결과 표: 이름 칸만 줄바꿈(긴 닉네임은 글자 사이에서도), 나머지 칸은 한 줄 */
+.result th,
+.result td {
+  padding: 2px 3px;
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+.result td:nth-child(2) {
+  width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* 카드 */
+.card {
+  width: 27px;
+  height: 36px;
+  border-radius: 3px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  color: var(--suit-black);
+  font-weight: 600;
+}
+.card.red {
+  color: var(--red);
+}
+.card.selected {
+  transform: translateY(-4px);
+  box-shadow: 0 0 0 1px var(--emph);
+}
+.card.disabled {
+  opacity: 0.35;
+}
+.card-rank,
+.card-suit {
+  font-size: 0.95rem;
+}
+.card.joker {
+  background: var(--card);
+}
+.card-joker {
+  font-size: 0.55rem;
+  color: var(--fg);
+}
+.card.small {
+  width: 22px;
+  height: 30px;
+}
+
+/* 알림 */
+.toasts {
+  top: 30px;
+}
+.toast {
+  background: var(--panel3);
+  color: var(--emph);
+  padding: 3px 10px;
+  font-weight: 600;
+  border-radius: 4px;
+  box-shadow: none;
+  font-size: 0.9rem;
+}
+
+/* 채팅: 목록은 3줄 높이, 넘치면 스크롤 */
+.chat {
+  margin-top: 6px;
+  padding: 4px;
+  border-radius: 6px;
+}
+.chat-list {
+  max-height: 3.9em;
+  line-height: 1.3;
+  gap: 0;
+  margin: 4px 0;
+  overflow-wrap: anywhere;
+  scrollbar-width: thin;
+  scrollbar-color: var(--hold) transparent;
+}

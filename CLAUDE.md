@@ -142,10 +142,18 @@ union all select 'publication', count(*), md5(string_agg(x, '|' order by x)) fro
 
 - Supabase 프로젝트: 공유 프로젝트 이름은 `yacht-dice` (MCP `list_projects` 로 id 확인). 값은 문서에 적지 않음
 
-## 트레이 앱 (Electron, ⑨)
+## 트레이 앱 (Electron, ⑨, ⑩)
 
 웹과 같은 화면을 트레이 빌드(`dist-tray/`)로 묶고 Electron 셸(`desktop/`)이 `app://daifugo/tray.html` 로 엶. 설계는
-`docs/superpowers/specs/2026-12-14-tray-app-design.md`, 조작법, 스모크 표, 문제 해결은 `desktop/README.md`. Windows 에서만 실행해 봄.
+`docs/superpowers/specs/2026-12-14-tray-app-design.md`(⑨), `2026-12-15-tray-stealth-design.md`(⑩ 눈에 안 띄는 화면),
+조작법, 스모크 표, 패키징, 문제 해결은 `desktop/README.md`. Windows 에서만 실행해 봄.
+
+- **눈에 안 띄는 화면**(⑩): 옆 사람이 게임인 줄 모르게 하는 것이 트레이 앱의 목표임
+  - 창 기본 280x400, 최소 260x340. 제목 줄, 홈 제목, 창 제목(Alt+Tab), 트레이 툴팁, 트레이 메뉴 첫 줄에는 `DF`(`DF <버전>`)만 보임. 이름이 남는 곳: 시작 실패 오류 창('대부호를 시작하지 못해 종료함', 설계 7절), 설치 파일과 시작 메뉴와 설정 폴더의 `Daifugo`
+  - 트레이 전용 CSS `src/tray/stealth.css`(트레이 빌드에만 들어감, 웹 화면은 그대로)가 색 변수, 글자, 카드, 간격을 무채색 작은 화면으로 덮음.
+    웹과 같은 컴포넌트를 씀. 6명 판과 손패 18장에서도 가로 스크롤이 없어야 함(스모크 screenshot 검사가 `.tapp-body` 를 봄)
+  - 메뉴 '라이트 모드', '투명도' 100, 80, 60, 40%(설정 `theme` `dark`/`light`, `opacity`). 단계 밖 값은 기본(dark, 100)
+  - 아이콘은 카드 그림이 아닌 무채색: `node desktop/scripts/make-icons.cjs` 가 `desktop/assets/tray.png`, `desktop/build/icon.png` 를 만듦(`desktop/lib/iconArt.cjs`)
 
 - **보안 기본선**(풀지 않음. 스모크와 `desktop/lib` 시험이 지킴)
   - webPreferences 는 정확히 `{ preload, contextIsolation: true, sandbox: true, nodeIntegration: false }` 이고 `desktop/lib/windowPrefs.cjs` 한 곳에서만 만듦
@@ -154,7 +162,7 @@ union all select 'publication', count(*), md5(string_agg(x, '|' order by x)) fro
   - app:// 처리기는 시작 때 만든 파일 색인에 있는 파일만 내줌. 호스트 `daifugo` 만, GET, HEAD 만(그 밖 405), 루트 밖과 `tray-build.json` 은 404
   - 응답마다 `X-Content-Type-Options: nosniff`, 200 에 CSP 헤더(meta 판에 `frame-ancestors 'none'` 을 더한 값)
   - CSP 는 빌드가 만들어 `tray.html` meta 와 `tray-build.json` 에 같은 값으로 넣음. main 은 `tray-build.json` 이 없거나 틀리면 창을 만들지 않고 끝냄(fail-closed)
-  - preload 노출은 얼린 `window.dfDesktop` 다섯 키(getAppInfo, hide, onPinned, setInGame, setPinned)뿐. ipcRenderer 는 노출하지 않음
+  - preload 노출은 얼린 `window.dfDesktop` 다섯 키(getAppInfo, hide, onState, setInGame, setPinned)뿐. ipcRenderer 는 노출하지 않음
   - IPC 는 `createGuardedIpc` 로만 받고 트레이 창 메인 프레임(`app://daifugo/`)에서 온 것만 믿음. 값은 main 이 검증함
   - 창 안 탐색은 `app://daifugo/` 안만, 새 창과 webview 거부, 허용 목록(https `khkim3115.github.io`, `github.com/khkim3115/Daifugo`)만 시스템 브라우저로 엶
   - 권한은 app:// 의 `clipboard-sanitized-write` 하나만 허락(대기실 초대코드 복사). 장치 권한 거부, 다운로드 막음, 클라이언트 인증서 안 고름
@@ -174,11 +182,46 @@ union all select 'publication', count(*), md5(string_agg(x, '|' order by x)) fro
   PID 찾는 법은 `desktop/README.md` '문제 해결'
 - df-ai `ALLOWED_ORIGINS`(`src/engine/botHandler.ts`)에 `app://daifugo` 가 있음. 이 값이 든 판이 배포돼 있어야 트레이 앱의 봇 차례 호출이 CORS 를 지남
 
+## 설치본 호환
+
+트레이 앱은 화면 번들을 앱 안에 담아 쓰므로 웹 배포가 설치본에 닿지 않음. 서버 규칙이나 공개 RPC 가 바뀌어도 옛 설치본은 옛 화면 그대로임.
+
+- 설치본은 시작 10초 뒤, 그다음 하루마다(실패면 1시간 뒤) `https://khkim3115.github.io/Daifugo/tray-compat.json` 을 읽음. 설치 버전이 `minTrayVersion` 보다 낮으면 메뉴에 '업데이트 필요',
+  홈에 안내 띠가 뜨고 온라인 방 만들기와 참가가 막힘(혼자 하기는 그대로)
+- `public/tray-compat.json` 의 `minTrayVersion` 은 서버 규칙이나 공개 RPC 를 옛 설치본이 못 따라가게 바꿀 때만 올림. 올리기 전에 그 버전 이상의 릴리스가 먼저 나와 있어야 함
+  (없으면 설치본이 받을 새 버전이 없는데 막히기만 함). 순서: 트레이 릴리스, 그 뒤 값을 올려 웹 배포
+- 호환 신호 응답이 이상해도(404, 너무 큼, JSON 아님) 앱은 멈추지 않고 값을 안 바꾼 채 1시간 뒤 다시 읽음
+
+## 트레이 릴리스
+
+버전은 `desktop/package.json` 의 version 과 태그 `tray-vX.Y.Z` 로 세고 웹 버전과 따로임.
+
+1. `desktop/package.json` version 을 올려 main 에 머지
+2. 사용자 확인 뒤 `gh release create tray-vX.Y.Z --target main`. 태그가 `tray-v` + version 과 다르면 워크플로가 멈춤
+3. 워크플로가 올린 자산 넷(`Daifugo-Tray-Setup.exe`, `Daifugo-Tray-Setup.exe.blockmap`, `latest.yml`, `Daifugo-Tray.dmg`)을 확인함.
+   웹 홈의 받기 링크는 `releases/latest/download/Daifugo-Tray-Setup.exe`
+
+주의
+- 발행 직후 몇 분에서 수십 분은 릴리스에 `latest.yml` 이 아직 없음(publish 잡이 windows 와 mac 잡을 둘 다 기다린 뒤 올림, mac 러너는 10분 넘게 대기할 수 있음). 그동안 설치본은 업데이트 오류를 한 줄 남기고 1시간 뒤 다시 확인함. 웹 받기 링크도 그동안 404 임
+- 잡이 실패하면 `gh run rerun <run-id> --failed`. 고치는 동안 `gh release edit <tag> --draft` 로 깨진 릴리스를 숨김. 태그와 version 이 다르면 릴리스와 태그를 지우고 version 을 고친 뒤 다시 만듦(모두 사용자 확인 뒤)
+- 업데이트 설치는 조용히 진행하고 끝나면 앱이 다시 뜸(메뉴 '업데이트 설치' 를 누르면 잠깐 사라졌다 돌아옴). 첫 확인은 시작 10초 뒤, 그 뒤 1시간마다임
+- `allowPrerelease` 는 false 로 둠(태그 `tray-vX.Y.Z` 가 semver 가 아니라 켜면 릴리스를 건너뜀)
+- 이 레포에 `tray-v` 밖 릴리스를 만들지 않음. `releases/latest` 가 트레이 릴리스를 가리켜야 `latest.yml` 과 받기 링크가 풀림
+- GitHub immutable releases 를 켜지 않음(워크플로가 이미 발행된 릴리스에 자산을 올림)
+- macOS dmg 는 Apple Silicon 용뿐임(macos-latest 가 arm64). 자동 업데이트 없이 메뉴 '새 버전 받기' 로 릴리스를 엶
+- 서명 인증서가 없음. Windows SmartScreen 경고가 뜰 수 있고 macOS 는 ad-hoc 서명임
+- 제거하면 로그인 항목 값만 지우고 설정 폴더(`%APPDATA%/Daifugo`)는 남음
+
 ## 배포, CI
 
 - `main` push 마다 `.github/workflows/deploy.yml` 이 GitHub Pages 로 배포함(Node 24). repo Variables 가 비어 있으면 빌드가 멈춤
 - 작업 브랜치 push 와 PR 마다 `.github/workflows/ci.yml` 이 돎. check 잡(ubuntu)은 typecheck, test, test:sql, build, build:ai, build:tray,
   tray-smoke 잡(windows-latest)은 `.invalid` 가짜 Supabase 값(그 단계 env 에만 둠)으로 트레이 빌드 뒤 스모크를 돌리고 `smoke-out` 을 아티팩트로 올림
+- `.github/workflows/desktop-release.yml`(트레이 앱 패키징과 릴리스 업로드)
+  - 작업 브랜치 push 와 main 대상 PR 은 `desktop/**`, `src/tray/**`, `tray.html`, `vite.tray.config.ts`, `scripts/trayBuild.ts`, 이 워크플로가 바뀔 때만 돎. 가짜 값으로 Windows 설치 파일과 macOS dmg 를 만들어 검사함. Windows 잡은 asar, renderer, fuses, 패키지 앱 스모크, mac 잡은 dmg, codesign 검증, fuses. 업로드는 안 함
+  - `workflow_dispatch` 는 같은 검사를 손으로 돌림(드라이런)
+  - 릴리스 `published` 이고 태그가 `tray-v*` 일 때만 publish 잡이 exe, blockmap, latest.yml, dmg 를 그 릴리스에 올림(`--clobber`). 릴리스 빌드는 repo Variables `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` 로 만들고 태그와 `desktop/package.json` version 이 다르면 멈춤
+  - 절차와 주의는 위 '트레이 릴리스'
 
 ## 브랜치와 커밋
 

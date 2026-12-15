@@ -9,7 +9,17 @@ import { useStandalone } from './useStandalone';
 
 const DEFAULT_RULES: RoomRules = { mode: 'easy', options: {}, rounds: DEFAULT_ROUNDS, turnSeconds: DEFAULT_TURN_SECONDS };
 
-export function Home({ onSolo, hubLink = true, installSlot }: { onSolo?: () => void; hubLink?: boolean; installSlot?: ReactNode }) {
+export function Home({
+  onSolo,
+  hubLink = true,
+  installSlot,
+  onlineBlock,
+}: {
+  onSolo?: () => void;
+  hubLink?: boolean;
+  installSlot?: ReactNode;
+  onlineBlock?: string | null;
+}) {
   const busy = useMultiplayerStore((s) => s.busy);
   const error = useMultiplayerStore((s) => s.error);
   const createRoom = useMultiplayerStore((s) => s.createRoom);
@@ -20,6 +30,7 @@ export function Home({ onSolo, hubLink = true, installSlot }: { onSolo?: () => v
   const lastCode = storedRoomCode();
   const name = nickname.trim();
   const online = isSupabaseConfigured;
+  const canOnline = online && !onlineBlock; // 업데이트 필요 시 온라인 막음
   // 설치한 앱에서는 허브(/)가 앱 범위 밖이라 숨김
   const standalone = useStandalone();
 
@@ -50,6 +61,7 @@ export function Home({ onSolo, hubLink = true, installSlot }: { onSolo?: () => v
           닉네임
           <input value={nickname} maxLength={16} placeholder="예: 김대리" onChange={(e) => setNickname(e.target.value)} />
         </label>
+        {onlineBlock && <p className="note" role="status">{onlineBlock}</p>}
         {!online && <p className="note">온라인 서버 설정이 없어 온라인 방을 열 수 없습니다(.env.local 확인).</p>}
         {error && <p className="error" role="alert">{error}</p>}
       </section>
@@ -64,12 +76,12 @@ export function Home({ onSolo, hubLink = true, installSlot }: { onSolo?: () => v
             aria-label="초대코드"
             onChange={(e) => setCode(e.target.value.toUpperCase())}
           />
-          <button type="button" disabled={!online || busy || !name || code.trim().length < 6} onClick={() => void joinRoom(code, name)}>
+          <button type="button" disabled={!canOnline || busy || !name || code.trim().length < 6} onClick={() => void joinRoom(code, name)}>
             참가
           </button>
         </div>
         {lastCode && (
-          <button type="button" className="link" disabled={!online || busy || !name} onClick={() => void joinRoom(lastCode, name)}>
+          <button type="button" className="link" disabled={!canOnline || busy || !name} onClick={() => void joinRoom(lastCode, name)}>
             지난 방({lastCode})으로 다시 들어가기
           </button>
         )}
@@ -78,7 +90,7 @@ export function Home({ onSolo, hubLink = true, installSlot }: { onSolo?: () => v
       <section className="panel">
         <h2>방 만들기</h2>
         <RulesForm value={rules} onChange={setRules} disabled={busy} />
-        <button type="button" className="primary" disabled={!online || busy || !name} onClick={() => void createRoom(name, rules)}>
+        <button type="button" className="primary" disabled={!canOnline || busy || !name} onClick={() => void createRoom(name, rules)}>
           방 만들기
         </button>
       </section>

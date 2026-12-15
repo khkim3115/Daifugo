@@ -6,23 +6,19 @@
   color: var(--fg);
 }
 .tapp-bar {
-  flex: 0 0 32px;
-  height: 32px;
+  flex: 0 0 24px;
+  height: 24px;
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 0 4px 0 12px;
-  background: var(--panel);
+  gap: 6px;
+  padding: 0 2px 0 8px;
+  background: var(--bg);
   border-bottom: 1px solid var(--line);
   -webkit-app-region: drag;
   user-select: none;
 }
-.tapp-title {
-  font-weight: 700;
-  color: var(--gold);
-}
 .tapp-version {
-  font-size: 12px;
+  font-size: 10px;
   color: var(--dim);
 }
 .tapp-spacer {
@@ -30,15 +26,17 @@
 }
 .tapp-btn {
   -webkit-app-region: no-drag;
-  width: 28px;
-  height: 24px;
+  width: 22px;
+  height: 20px;
   padding: 0;
   border: 0;
   border-radius: 4px;
   background: transparent;
   color: var(--dim);
-  font-size: 13px;
+  font-size: 11px;
   cursor: pointer;
+  /* 고정 단추 이모지도 흑백 */
+  filter: grayscale(1);
 }
 .tapp-btn:hover {
   background: var(--line);
@@ -46,10 +44,12 @@
 }
 .tapp-pin[aria-pressed='true'] {
   background: var(--line);
-  color: var(--gold);
+  color: var(--fg);
 }
 .tapp-body {
   flex: 1;
   min-height: 0;
   overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--hold) transparent;
 }

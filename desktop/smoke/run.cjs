@@ -13,7 +13,7 @@ const { ENTRY_URL } = require('../lib/appProtocol.cjs');
 const { DF_DESKTOP_KEYS } = require('../lib/channels.cjs');
 const { restoreClipboard, saveClipboard } = require('../lib/clipboardRestore.cjs');
 const { REQUIRED_CHECKS } = require('../lib/smokeResult.cjs');
-const { TRAY_LABELS, menuLabels, titleLabel } = require('../lib/trayMenu.cjs');
+const { TRAY_LABELS, menuLabels, opacityLabel, titleLabel } = require('../lib/trayMenu.cjs');
 const { BLUR_GRACE_MS } = require('../lib/windowPolicy.cjs');
 
 const WATCHDOG_MS = 45000;
@@ -227,7 +227,8 @@ function createSmokeRun(ctx) {
       const text = (sel) => document.querySelector(sel)?.textContent ?? null;
       return {
         rootChildren: document.getElementById('root')?.childElementCount ?? 0,
-        title: text('.tapp-title'),
+        docTitle: document.title,
+        barText: text('.tapp-bar'),
         version: text('.tapp-version'),
         infoVersion: info.version,
         home: document.querySelector('.home') !== null,
@@ -242,8 +243,10 @@ function createSmokeRun(ctx) {
       url === SMOKE_URL &&
       visible &&
       page.rootChildren > 0 &&
-      typeof page.title === 'string' &&
-      page.title.includes('대부호') &&
+      page.docTitle === 'DF' &&
+      win().getTitle() === 'DF' &&
+      typeof page.barText === 'string' &&
+      !page.barText.includes('대부호') &&
       page.infoVersion === version &&
       page.version === `v${version}` &&
       page.home &&
@@ -460,6 +463,25 @@ function createSmokeRun(ctx) {
     await waitFor(() => !ctx.getInGame(), 3000, '판 진행 중 끔');
     steps.throttleRestored = w.webContents.getBackgroundThrottling() === true;
 
+    // 테마와 투명도. 메뉴 템플릿은 확인마다 새로 받고 끝에 기본(어두움, 100%)으로 되돌림
+    const click = (/** @type {string} */ label, /** @type {Record<string, unknown>} */ arg) => {
+      const entry = ctx.getMenuTemplate().find((e) => e.label === label);
+      if (entry && typeof entry.click === 'function') entry.click(arg);
+    };
+    const opacityClick = (/** @type {string} */ label) => {
+      const parent = ctx.getMenuTemplate().find((e) => e.label === TRAY_LABELS.opacity);
+      const sub = Array.isArray(parent?.submenu) ? parent.submenu.find((e) => e.label === label) : undefined;
+      if (sub && typeof sub.click === 'function') sub.click({});
+    };
+    click(TRAY_LABELS.light, { checked: true });
+    steps.themeLight = await pollPage("document.documentElement.dataset.theme === 'light'", 3000);
+    click(TRAY_LABELS.light, { checked: false });
+    steps.themeDark = await pollPage("document.documentElement.dataset.theme === 'dark'", 3000);
+    opacityClick(opacityLabel(60));
+    steps.opacity60 = Math.round(w.getOpacity() * 100) === 60;
+    opacityClick(opacityLabel(100));
+    steps.opacity100 = Math.round(w.getOpacity() * 100) === 100;
+
     const failed = Object.entries(steps)
       .filter(([, ok]) => !ok)
       .map(([step]) => step);
@@ -486,8 +508,18 @@ function createSmokeRun(ctx) {
     const colors = countColors(image.toBitmap(), MIN_COLORS * 8);
     fs.mkdirSync(ctx.args.outDir, { recursive: true });
     fs.writeFileSync(path.join(ctx.args.outDir, SCREENSHOT_FILE), image.toPNG());
+    // 본문 가로 스크롤 없음(Review Focus 3). 본문이 없으면 실패
+    /** @type {{ scrollWidth: number, clientWidth: number } | null} */
+    const body = await evalPage(
+      "(() => { const b = document.querySelector('.tapp-body'); return b ? { scrollWidth: b.scrollWidth, clientWidth: b.clientWidth } : null; })()",
+    );
+    const noHScroll = body !== null && body.scrollWidth <= body.clientWidth;
+    const bodyNote = body ? `, .tapp-body scrollWidth ${body.scrollWidth} clientWidth ${body.clientWidth}` : ', .tapp-body 없음';
     const note = reshown ? ', 프레임이 오지 않아 다시 보임' : '';
-    return { ok: colors >= MIN_COLORS, detail: `${size.width}x${size.height}, 색 ${colors}${colors >= MIN_COLORS * 8 ? ' 이상' : ''}${note}` };
+    return {
+      ok: colors >= MIN_COLORS && noHScroll,
+      detail: `${size.width}x${size.height}, 색 ${colors}${colors >= MIN_COLORS * 8 ? ' 이상' : ''}${bodyNote}${note}`,
+    };
   }
 
   // 페이지와 앱이 낸 원격 요청이 가드 탐침 하나뿐인지. 페이지 동작이 다 끝난 뒤에 봄
@@ -627,7 +659,7 @@ function createSmokeRun(ctx) {
  */
 function expectedMenuLabels(platform, version) {
   const head = platform === 'win32' ? [titleLabel(version)] : [titleLabel(version), TRAY_LABELS.open];
-  return [...head, '-', TRAY_LABELS.autostart, TRAY_LABELS.pin, TRAY_LABELS.resetPosition, '-', TRAY_LABELS.web, TRAY_LABELS.feedback, '-', TRAY_LABELS.quit];
+  return [...head, '-', TRAY_LABELS.autostart, TRAY_LABELS.pin, TRAY_LABELS.light, TRAY_LABELS.opacity, TRAY_LABELS.resetPosition, '-', TRAY_LABELS.web, TRAY_LABELS.feedback, '-', TRAY_LABELS.quit];
 }
 
 /**

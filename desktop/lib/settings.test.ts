@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import { describe, expect, it } from 'vitest';
 
 const require = createRequire(import.meta.url);
-const { SETTINGS_FILE, DEFAULT_SETTINGS, normalizeSettings, readSettings, writeSettings, createSaver } = require('./settings.cjs');
+const { SETTINGS_FILE, DEFAULT_SETTINGS, THEMES, OPACITY_STEPS, THEME_BACKGROUND, normalizeSettings, readSettings, writeSettings, createSaver } = require('./settings.cjs');
 
 /** 가짜 fs: 파일 맵과 호출 기록 */
 function fakeFs(initial: Record<string, string> = {}) {
@@ -47,6 +47,8 @@ describe('readSettings', () => {
     const r = readSettings('/x/settings.json', fakeFs({ '/x/settings.json': '{"pinned":tr' }));
     expect(r.settings.pinned).toBe(false);
     expect(r.settings.bounds).toBeNull();
+    expect(r.settings.theme).toBe('dark');
+    expect(r.settings.opacity).toBe(100);
     expect(r.settings.autostartDefaultApplied).toBe(true);
     expect(typeof r.error).toBe('string');
   });
@@ -64,6 +66,8 @@ describe('normalizeSettings', () => {
       bounds: null,
       autostartDefaultApplied: false,
       macAutostart: false,
+      theme: 'dark',
+      opacity: 100,
     });
     expect(normalizeSettings({ bounds: { x: 1, y: 2, width: 10.5, height: 10 } }).bounds).toBeNull();
     expect(normalizeSettings({ pinned: true, bounds: { x: -3, y: 2, width: 440, height: 760 }, macAutostart: true }).bounds).toEqual({
@@ -72,14 +76,36 @@ describe('normalizeSettings', () => {
       width: 440,
       height: 760,
     });
-    expect(Object.keys(normalizeSettings(null)).sort()).toEqual(['autostartDefaultApplied', 'bounds', 'macAutostart', 'pinned']);
+    expect(Object.keys(normalizeSettings(null)).sort()).toEqual(['autostartDefaultApplied', 'bounds', 'macAutostart', 'opacity', 'pinned', 'theme']);
+  });
+});
+
+describe('테마와 투명도', () => {
+  it('theme 은 light 만 그대로, 나머지는 dark', () => {
+    expect(normalizeSettings({ theme: 'light' }).theme).toBe('light');
+    for (const v of ['dark', 'LIGHT', 'blue', 1, undefined]) expect(normalizeSettings({ theme: v }).theme).toBe('dark');
+    expect(normalizeSettings({}).theme).toBe('dark');
+  });
+  it('opacity 는 네 단계만 그대로, 나머지는 100', () => {
+    for (const v of [100, 80, 60, 40]) expect(normalizeSettings({ opacity: v }).opacity).toBe(v);
+    for (const v of [5, 0, 81, '80', null, NaN, undefined]) expect(normalizeSettings({ opacity: v }).opacity).toBe(100);
+    expect(normalizeSettings({}).opacity).toBe(100);
+  });
+  it('기본값과 목록', () => {
+    expect(DEFAULT_SETTINGS.theme).toBe('dark');
+    expect(DEFAULT_SETTINGS.opacity).toBe(100);
+    expect(THEMES).toEqual(['dark', 'light']);
+    expect(OPACITY_STEPS).toEqual([100, 80, 60, 40]);
+  });
+  it('THEME_BACKGROUND 는 설계 값', () => {
+    expect(THEME_BACKGROUND).toEqual({ dark: '#0b0b0d', light: '#f4f4f5' });
   });
 });
 
 describe('writeSettings', () => {
   it('원자적 쓰기: 임시 파일 쓰기 뒤 rename, 다시 읽으면 같은 값', () => {
     const fs = fakeFs();
-    const s = { pinned: true, bounds: { x: 10, y: 20, width: 440, height: 760 }, autostartDefaultApplied: true, macAutostart: false };
+    const s = { pinned: true, bounds: { x: 10, y: 20, width: 440, height: 760 }, autostartDefaultApplied: true, macAutostart: false, theme: 'light', opacity: 60 };
     writeSettings('/x/settings.json', s, fs);
     const w = fs.calls.findIndex((c) => c.startsWith('write '));
     const r = fs.calls.findIndex((c) => c.startsWith('rename '));

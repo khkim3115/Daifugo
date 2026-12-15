@@ -3,6 +3,7 @@ dist
 dist-ssr
 dist-tray
 desktop/smoke-out
+desktop/release
 .electron-cache
 *.local
 .env

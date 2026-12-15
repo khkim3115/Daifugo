@@ -1,0 +1,298 @@
+/* 시험 CSS(참고용, 앱에 들어가지 않음): 트레이 전용 눈에 안 띄는 화면. 설계 2026-12-15-tray-stealth-design.md 의 캡처를 이 파일로 찍음.
+   시험 방법: src/tray/main.tsx 에서 tray.css 뒤에 import, vite --config vite.tray.config.ts 로 띄워 280x400 창으로 봄. 라이트는 html 에 data-theme="light" */
+:root {
+  color-scheme: dark;
+  font-size: 12px;
+  font-family: 'Segoe UI', system-ui, 'Malgun Gothic', sans-serif;
+  --bg: #0b0b0d;
+  --felt: #151518;
+  --felt-2: #1d1d21;
+  --panel: #151518;
+  --panel2: #1d1d21;
+  --panel3: #26262b;
+  --line: #2a2a2f;
+  --fg: #c6c6cd;
+  --dim: #71717a;
+  --emph: #d7d7de;
+  --hold: #56565f;
+  --gold: #a1a1aa;
+  --hot: #a1a1aa;
+  --red: #e4e4e7;
+  --card: #1d1d21;
+  --suit-black: #9a9aa3;
+}
+:root[data-theme='light'] {
+  color-scheme: light;
+  --bg: #f4f4f5;
+  --felt: #ffffff;
+  --felt-2: #f1f1f3;
+  --panel: #ffffff;
+  --panel2: #f1f1f3;
+  --panel3: #e6e6e9;
+  --line: #d8d8dd;
+  --fg: #3f3f46;
+  --dim: #8a8a93;
+  --emph: #18181b;
+  --hold: #a8a8b0;
+  --gold: #71717a;
+  --hot: #71717a;
+  --red: #8a8a93;
+  --card: #ffffff;
+  --suit-black: #3f3f46;
+}
+
+/* 제목 줄 */
+.tapp-bar {
+  flex-basis: 24px;
+  height: 24px;
+  padding: 0 2px 0 8px;
+  gap: 6px;
+  background: var(--bg);
+}
+.tapp-title {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--dim);
+}
+.tapp-version {
+  font-size: 10px;
+}
+.tapp-btn {
+  width: 22px;
+  height: 20px;
+  font-size: 11px;
+  filter: grayscale(1);
+}
+.tapp-pin[aria-pressed='true'] {
+  color: var(--emph);
+}
+
+/* 공통 */
+button {
+  background: var(--panel2);
+  border-radius: 4px;
+  padding: 3px 10px;
+}
+button.primary {
+  background: var(--panel3);
+  color: var(--emph);
+  border-color: var(--hold);
+  font-weight: 600;
+}
+button.link {
+  color: var(--dim);
+}
+input,
+select {
+  background: var(--bg);
+  border-radius: 4px;
+  padding: 3px 6px;
+}
+.page {
+  padding: 6px 8px 12px;
+}
+h1 {
+  font-size: 1.15rem;
+  color: var(--emph);
+}
+h2 {
+  font-size: 1rem;
+  margin-bottom: 6px;
+}
+.lead {
+  display: none;
+}
+.panel {
+  border-radius: 6px;
+  padding: 8px;
+  margin: 6px 0;
+}
+.tag,
+.badge,
+.chip {
+  font-size: 0.8rem;
+  padding: 0 5px;
+  border-radius: 3px;
+  background: var(--panel2);
+}
+.tag.hot,
+.chip.hot {
+  background: var(--panel3);
+  color: var(--emph);
+  border-color: var(--hold);
+}
+.tag.bot {
+  color: var(--dim);
+  border-color: var(--line);
+}
+.badge.mode {
+  color: var(--emph);
+  border-color: var(--hold);
+}
+.mode-row {
+  grid-template-columns: 1fr;
+}
+.mode-choice {
+  padding: 6px;
+  border-radius: 4px;
+}
+.mode-choice.on {
+  background: var(--panel2);
+  border-color: var(--hold);
+}
+.number-row {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.code {
+  font-size: 1.3rem;
+  color: var(--emph);
+}
+.error {
+  color: var(--emph);
+}
+
+/* 판 */
+.table {
+  background: var(--bg);
+  min-height: 0;
+}
+.room-head {
+  align-items: center;
+}
+.state-chips {
+  margin: 4px 0;
+  gap: 4px;
+}
+.seats {
+  grid-template-columns: 1fr 1fr;
+  gap: 3px;
+}
+.seat {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 0;
+  padding: 2px 5px;
+  border-width: 1px;
+  border-radius: 4px;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.seat.turn {
+  border-color: var(--hold);
+  box-shadow: none;
+  background: var(--panel2);
+}
+.seat-name {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.seat-meta {
+  margin: 0;
+}
+.seat-status {
+  margin-left: auto;
+  min-height: 0;
+  font-size: 0.8rem;
+  color: var(--emph);
+}
+.card-back {
+  width: auto;
+  height: auto;
+  background: none;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+}
+.card-back-count {
+  background: none;
+  color: var(--fg);
+  font-size: 0.85rem;
+  padding: 0 3px;
+}
+.floor {
+  margin: 6px 0;
+  min-height: 0;
+  padding: 6px;
+  border-radius: 4px;
+}
+.floor-meta,
+.floor-empty {
+  margin-top: 2px;
+  font-size: 0.85rem;
+}
+.me {
+  padding: 6px;
+  border-width: 1px;
+  border-radius: 4px;
+}
+.me.turn {
+  border-color: var(--hold);
+}
+.me-head {
+  margin-bottom: 6px;
+}
+.hand {
+  gap: 3px;
+}
+.actions {
+  margin-top: 6px;
+  gap: 6px;
+}
+.log {
+  display: none;
+}
+.result th,
+.result td {
+  padding: 2px 3px;
+  font-size: 0.85rem;
+}
+
+/* 카드 */
+.card {
+  width: 27px;
+  height: 36px;
+  border-radius: 3px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  color: var(--suit-black);
+  font-weight: 600;
+}
+.card.red {
+  color: var(--red);
+}
+.card.selected {
+  transform: translateY(-4px);
+  box-shadow: 0 0 0 1px var(--emph);
+}
+.card.disabled {
+  opacity: 0.35;
+}
+.card-rank,
+.card-suit {
+  font-size: 0.95rem;
+}
+.card.joker {
+  background: var(--card);
+}
+.card-joker {
+  font-size: 0.55rem;
+  color: var(--fg);
+}
+.card.small {
+  width: 22px;
+  height: 30px;
+}
+
+/* 알림 */
+.toast {
+  background: var(--panel3);
+  color: var(--emph);
+  padding: 3px 10px;
+  font-weight: 600;
+  border-radius: 4px;
+  box-shadow: none;
+  font-size: 0.9rem;
+}

@@ -2,6 +2,49 @@
 
 세션마다 한 절. 무엇을 했고, 어디서 멈췄고, 다음에 무엇을 할지 적음. 최신이 위.
 
+## 2026-12-15 업무 PC (⑩ 트레이 앱 배포, 이어서)
+
+- 이 PC 의 로컬 브랜치가 ⑨ 끝(c4bfaf3)이라 fetch 뒤 `feat/10-tray-release`(d9d530f)를 받아 옮김
+- 설계 점검: 새 에이전트가 구현자 입장에서 초안을 읽고 질문 넷을 냄. 이름 숨김은 사용자에게 물음. 화면 기준(기본 크기에서 내기, 패스 단추가 스크롤 없이 보임)과 `updateRequired` 범위(화면 단계는 자리만)는 내가 정해 설계에 적음. 채팅 줄은 코드와 달라 고침(게임 화면에서 이미 접힌 채 시작)
+- 사용자 승인: 내 판단 일곱 가지 그대로, 이름은 보이는 글자만 숨김(설계 7절. 창 제목 `DF`, 툴팁과 메뉴 첫 줄 `DF 버전`, productName `Daifugo` 는 그대로). 요트다이스는 이름을 그대로 보이게 둠('Yacht', 'Yacht Dice v버전')
+- 이슈 #10 본문에 눈에 안 띄는 화면 범위 한 줄과 새 설계 경로를 더함(사용자 확인 뒤)
+- ⑩ 계획 `docs/superpowers/plans/2026-12-15-tray-release.md`: A 화면 6단계(설정, 메뉴, 브리지, main 배선, CSS, 아이콘), B 배포 8단계(호환 신호, 업데이트 판정, 화면 안내, main 배선, 패키징, 워크플로, 받기 링크, 문서), 최종 확인점. 내 판단: 바탕화면 바로가기 없음, 패키지에 스모크 실행기 포함(패키지 앱 스모크용), 업데이트 설치 전에 isQuitting 을 켬(close 처리기가 막지 않게), main 머지 뒤 릴리스(받기 링크 약 10분 404), 자동 업데이트 실제 동작은 0.1.1 때 봄
+- 계획 승인(사용자). subagent-driven-development 로 Task 1~14 를 단계마다 새 에이전트가 구현하고 다른 에이전트가 검토함(커밋 6efa91b~fe87301, 단계마다 push, CI 모두 통과)
+  - A 화면: 설정 테마와 투명도, 창 280x400(최소 260x340), 메뉴 `DF 버전`과 라이트 모드, 투명도, 브리지 onState(다섯 키 유지), main 배선, `src/tray/stealth.css`(캡처 21장 `docs/superpowers/specs/2026-12-15-tray-stealth/final/`), 무채색 아이콘 생성기
+  - B 배포: `desktop/lib/compat.cjs`, `update.cjs`, 홈 업데이트 안내와 온라인 막기, electron-updater 배선, electron-builder 패키징(NSIS, dmg, fuses, 제거 때 로그인 항목 정리), 패키지 앱 스모크(`--exe`), `.github/workflows/desktop-release.yml`, 웹 받기 링크, 문서
+  - 최종 전체 검토(Opus): 머지 전 필수 하나(업데이트 시작이 던지면 매 실행 종료) 와 작은 것들을 한 번에 고침(2e17682), 재검토 통과
+- 진행 중 판단(내가 정함, 틀리면 되돌림)
+  - 다른 자리는 두 열의 한 줄 칸(시험 캡처와 같음). 두 줄 칸이면 단추가 400px 아래로 밀림. 설계 문장을 고침
+  - 게임 안의 '대부호 규칙' 배지와 계급 이름 '대부호' 는 그대로 둠(이름 숨김 범위는 제목 줄, 홈 제목, 창 제목, 툴팁, 메뉴)
+  - 업데이트 설치는 조용히 설치 뒤 다시 실행(`quitAndInstall(true, true)`). NSIS 진행 창이 화면에 뜨지 않게 함
+  - 첫 Windows 업데이트 확인은 시작 10초 뒤(로그인 직후 네트워크 없음 대비)
+  - 패키지 스모크 클립보드 검사 1회 실패는 다시 6회 모두 통과, 다른 프로그램(Orca)이 클립보드에 쓴 것이 가장 그럴듯함. 검사 동작은 바꾸지 않음
+- 확인 결과: vitest 46 파일 514개, typecheck, 개발 스모크 16 ok, 패키지 앱 스모크 16 ok, 릴리스 워크플로 드라이런(49450041345) windows, mac 성공. 이 PC 에서 설치 파일은 실행하지 않음
+- 남긴 작은 것: README 282줄 문장 끊김, CLAUDE.md 제거 절에 업데이트 캐시 한 줄 없음, 웹 링크 macOS aria-label, `desktop/package.json` author 없음(설치 파일 Publisher 빈칸), 패키지에 빌드 전용 lib 포함
+- 다음: 최종 확인점(사용자 확인 뒤): 손 확인, main squash 머지, `tray-v0.1.0` 릴리스, 허브 태그, #10 닫기, vault 앵커와 log.md
+
+## 2026-12-15 집 PC (⑩ 트레이 앱 배포, 시작)
+
+- 이슈 #10 은 이미 있었음(2026-12-14 업무 PC 에서 만듦, 본문은 설계 7절과 같음). 새로 만들지 않고 브랜치 `feat/10-tray-release` 를 main(96ead13)에서 땀
+- 사용자 요청(2026-12-15): 트레이 앱은 옆 사람이 게임 중인 걸 모를 정도로 눈에 띄지 않아야 함. 지금 화면(440x760, 초록)은 크고 색이 튐. 요트다이스 트레이 앱 참고
+  - 정한 것(사용자): 창 크기는 요트다이스 수준(약 280x400), 라이트 테마와 투명도 조절을 넣음, 방식은 트레이 전용 CSS(웹과 같은 화면 컴포넌트)
+  - 설계 초안 `docs/superpowers/specs/2026-12-15-tray-stealth-design.md`. **사용자 승인 대기**. 내 판단(최소 260x340, 브리지 onPinned 를 onState 로 묶어 다섯 키 유지, 진행 기록 숨김과 채팅 3줄, 투명도는 메뉴 네 단계, 트레이와 앱 아이콘 무채색)을 아직 확인받지 않음
+  - 시험: 시험 CSS 를 실제 트레이 화면에 입혀 280x400 으로 찍음(참고 자료 `docs/superpowers/specs/2026-12-15-tray-stealth/`). 6명 판(다른 자리 5개 두 줄)과 3명 판 손패 18장(세 줄)이 들어감. 앱 코드는 바꾸지 않음
+  - 지금 트레이 아이콘(`desktop/assets/tray.png`)은 초록 바탕에 금색 카드라 작업 표시줄에서 눈에 띔
+- ⑩ 계획 준비(계획 문서는 아직 안 씀). 계획에 쓸 조사 결과
+  - 요트다이스 릴리스가 가장 가까운 본보기(`YachtDice_Helper` 의 `desktop/package.json` build, `.github/workflows/desktop-release.yml`, `desktop/update-info.cjs`, `desktop/main.js` 업데이트 부분. 형제 레포는 이 PC 에 없어 `gh api` 로 읽음). electron-builder 25, electron-updater 6.8, NSIS 원클릭 사용자 단위, `--publish never` 뒤 `gh release upload --clobber`, `CSC_IDENTITY_AUTO_DISCOVERY=false`, macOS 는 afterPack 에서 `codesign --deep --force -s -`. 업데이트는 `autoDownload` true, `autoInstallOnAppQuit` false, `allowPrerelease` false(태그 `tray-v` 가 semver 가 아니라 true 면 모든 릴리스를 건너뜀), 1시간마다 확인
+  - 버전(2026-12-15 npm): electron-builder 26.18.0, electron-updater 6.8.11, @electron/fuses 2.1.3, @electron/asar 4.3.4
+  - electron-builder 26: fuses 는 설정 `electronFuses` 또는 afterPack 의 `context.packager.addElectronFuses(context, fuseConfig)`. afterPack 에서 fuses 뒤 ad-hoc 서명을 하면 순서가 보장됨. NSIS 는 `build/installer.nsh` 의 `customUnInstall` 에서 `${ifNot} ${isUpdated}` 일 때만 로그인 항목(Run, StartupApproved\Run 의 `com.khkim.daifugo`)을 지움. 이 매크로는 그것을 담은 판이 설치된 뒤의 제거부터 돎
+  - electron-updater 는 자기 세션으로 요청하므로 스모크의 기본 세션 webRequest 가드에 안 잡힘. 스모크와 개발 실행에서는 아예 시작하지 않게 판정 함수와 main 소스 시험으로 지킴
+  - `workflow_dispatch` 는 워크플로 파일이 기본 브랜치(main)에 있어야 손으로 돌릴 수 있음. 머지 전 드라이런은 작업 브랜치 push 트리거로 함. 이 레포는 PR 없이 로컬 squash 머지라 패키징 검사를 PR 트리거만 두면 이 이슈 중에 돌지 않음(작업 브랜치 push 와 경로 필터를 더함)
+  - 렌더러가 호환 신호를 알아야 홈 안내 띠와 온라인 막기가 됨. 위 설계의 `onState` 에 `updateRequired` 를 실어 브리지 키를 늘리지 않음
+  - 허브 카드는 `khkim3115.github.io` 의 `src/data/games.ts` 에서 `id: 'daifugo'` 의 tags 한 줄에 '트레이 앱' 을 더하면 됨. 허브 레포는 이 PC 에 clone 안 돼 있음
+- 다음
+  1. 설계 초안을 사용자에게 다시 보이고 승인받음(내 판단 다섯 가지 포함)
+  2. 이슈 #10 본문에 눈에 안 띄는 화면 범위를 더함(사용자 확인 뒤)
+  3. ⑩ 계획(superpowers:writing-plans): 눈에 안 띄는 화면 단계가 먼저, 그 뒤 배포 단계(버전과 호환 신호 판정, 원격 글 읽기와 주기 확인, 업데이트 판정과 메뉴, 화면 상태 브리지와 홈 안내 띠, main 배선, 패키징과 패키지 exe 스모크, 릴리스 워크플로, 웹 받기 링크, 문서)
+  4. 계획 승인 뒤 단계마다 구현과 검토(superpowers:subagent-driven-development), 끝에 사용자 확인 지점(릴리스 발행, 허브 수정, main 머지, #10 닫기)
+
 ## 2026-12-14 집 PC (⑨ 트레이 앱, 이어서)
 
 - 집 PC 준비: clone, 로컬 git 설정(CLAUDE.md '브랜치와 커밋'), `npm ci`, `npm --prefix desktop ci`, `node desktop/node_modules/electron/install.js`. 시작 때 typecheck 통과, vitest 36 파일 329개 통과. 이 PC 에는 `.env.local` 이 없음

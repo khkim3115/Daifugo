@@ -119,6 +119,7 @@ export const WEB_ONLY_MODULES: readonly string[] = Object.freeze([
   'src/ui/App.tsx',
   'src/ui/PwaStatus.tsx',
   'src/ui/InstallButton.tsx',
+  'src/ui/TrayDownload.tsx',
 ]);
 const WEB_ONLY_LOWER = new Set(WEB_ONLY_MODULES.map((file) => file.toLowerCase()));
 
