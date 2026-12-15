@@ -8,8 +8,8 @@
 const MARGIN = 8;
 /** 이동으로 치지 않는 오차(px) */
 const MOVE_TOLERANCE = 2;
-const DEFAULT_SIZE = Object.freeze({ width: 440, height: 760 });
-const MIN_SIZE = Object.freeze({ width: 380, height: 520 });
+const DEFAULT_SIZE = Object.freeze({ width: 280, height: 400 });
+const MIN_SIZE = Object.freeze({ width: 260, height: 340 });
 
 /**
  * 폭이나 높이가 0 이하이거나 유한수가 아니면 빈 사각형(아이콘 위치를 모름)
