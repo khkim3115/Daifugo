@@ -17,6 +17,8 @@ function actions() {
     openWeb: vi.fn(),
     openFeedback: vi.fn(),
     quit: vi.fn(),
+    installUpdate: vi.fn(),
+    openReleases: vi.fn(),
   };
 }
 const find = (t: any[], label: string) => t.find((i) => i.label === label);
@@ -98,5 +100,18 @@ describe('trayMenu', () => {
     expect(a.openWeb).toHaveBeenCalledTimes(1);
     expect(a.openFeedback).toHaveBeenCalledTimes(1);
     expect(a.quit).toHaveBeenCalledTimes(1);
+  });
+
+  it('업데이트 항목: 빈 상태면 같은 목록, downloaded 면 첫 줄 바로 뒤', () => {
+    const base = menuLabels(buildTrayMenuTemplate(state, actions()));
+    const empty = { required: false, downloaded: null, macNewer: null };
+    expect(menuLabels(buildTrayMenuTemplate({ ...state, update: empty }, actions()))).toEqual(base);
+    const a = actions();
+    const t = buildTrayMenuTemplate({ ...state, update: { ...empty, downloaded: '0.1.1' } }, a);
+    expect(menuLabels(t).slice(0, 3)).toEqual(['DF 0.1.0', '업데이트 설치 (v0.1.1)', '-']);
+    t[1].click();
+    expect(a.installUpdate).toHaveBeenCalledTimes(1);
+    const mac = buildTrayMenuTemplate({ ...state, platform: 'darwin', update: { ...empty, macNewer: '0.1.2' } }, a);
+    expect(menuLabels(mac).slice(0, 4)).toEqual(['DF 0.1.0', '열기', '새 버전 받기 (v0.1.2)', '-']);
   });
 });

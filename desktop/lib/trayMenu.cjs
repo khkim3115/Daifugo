@@ -3,6 +3,7 @@
 // 체크박스 click 은 Electron 이 이미 뒤집어 둔 item.checked 를 원하는 값으로 씀
 
 const { OPACITY_STEPS } = require('./settings.cjs');
+const { EMPTY_UPDATE_VIEW, updateMenuItems } = require('./update.cjs');
 
 const APP_LABEL = 'DF';
 
@@ -46,6 +47,7 @@ function opacityLabel(step) {
  * @property {boolean} hasSavedBounds
  * @property {'dark' | 'light'} [theme]
  * @property {number} [opacity]
+ * @property {import('./update.cjs').UpdateView} [update]
  *
  * @typedef {object} TrayMenuActions
  * @property {() => void} open
@@ -57,6 +59,8 @@ function opacityLabel(step) {
  * @property {() => void} openWeb
  * @property {() => void} openFeedback
  * @property {() => void} quit
+ * @property {() => void} [installUpdate]
+ * @property {() => void} [openReleases]
  */
 
 /**
@@ -70,6 +74,10 @@ function buildTrayMenuTemplate(state, actions) {
   const template = [{ label: titleLabel(state.version), enabled: false }];
   if (state.platform !== 'win32') template.push({ label: TRAY_LABELS.open, click: () => actions.open() });
   template.push(
+    ...updateMenuItems(state.update || EMPTY_UPDATE_VIEW, {
+      installUpdate: () => actions.installUpdate && actions.installUpdate(),
+      openReleases: () => actions.openReleases && actions.openReleases(),
+    }),
     { type: 'separator' },
     {
       label: TRAY_LABELS.autostart,
