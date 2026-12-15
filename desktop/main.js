@@ -153,6 +153,8 @@ let macCheckTimer = null;
 let updaterTimer = null;
 /** @type {import('electron-updater').AppUpdater | null} 시작한 업데이터(Windows 설치본만) */
 let updater = null;
+/** installUpdate 가 설치를 시작함. 설치 시작이 실패하면(던짐, error 이벤트) isQuitting 과 함께 되돌림 */
+let installingUpdate = false;
 
 // 최상위(ready 전, 동기). 순서가 의미를 가짐
 // 0. 스모크 인자(smokeArgs, 위에서 읽음)가 틀리면 아무것도 만들지 않고 끝냄
@@ -665,7 +667,14 @@ function startUpdater() {
     stopUpdaterChecks();
     setUpdateView({ downloaded: info.version });
   });
-  autoUpdater.on('error', (err) => logError(`updater: ${errorText(err)}`));
+  autoUpdater.on('error', (err) => {
+    // 설치 시작이 실패하면 앱이 끝나지 않으므로 종료 표시를 되돌림(downloaded 는 둬서 메뉴 항목이 남음)
+    if (installingUpdate) {
+      isQuitting = false;
+      installingUpdate = false;
+    }
+    logError(`updater: ${errorText(err)}`);
+  });
   updater = autoUpdater;
   const check = () => {
     // 거절은 error 이벤트가 이미 남김
@@ -675,11 +684,21 @@ function startUpdater() {
   updaterTimer = setInterval(check, UPDATE_CHECK_MS);
 }
 
-/** 받은 업데이트 설치(메뉴). quitAndInstall 은 창을 먼저 닫고 before-quit 은 그 뒤라 isQuitting 을 먼저 켬(close 처리기가 숨김으로 막지 않게) */
+/**
+ * 받은 업데이트 설치(메뉴). quitAndInstall 은 창을 먼저 닫고 before-quit 은 그 뒤라 isQuitting 을 먼저 켬(close 처리기가 숨김으로 막지 않게).
+ * 설치 시작이 실패하면 앱이 끝나지 않으므로 되돌림(던지면 여기서, 실패를 error 이벤트로 알리면 startUpdater 의 처리기에서)
+ */
 function installUpdate() {
   if (updater === null || updateView.downloaded === null) return;
+  installingUpdate = true;
   isQuitting = true;
-  updater.quitAndInstall(false, true);
+  try {
+    updater.quitAndInstall(false, true);
+  } catch (err) {
+    isQuitting = false;
+    installingUpdate = false;
+    logError(`updater: ${errorText(err)}`);
+  }
 }
 
 /** Windows 업데이트 확인 주기를 멈춤 */

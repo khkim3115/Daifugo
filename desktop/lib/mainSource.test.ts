@@ -264,6 +264,26 @@ describe('main.js 업데이트와 호환 신호', () => {
     expect(count(SOURCE, 'quitAndInstall(')).toBe(1);
   });
 
+  it('업데이트 설치 실패면 isQuitting 을 되돌림', () => {
+    expect(SOURCE).toContain('let installingUpdate = false;');
+    const install = functionBody(SOURCE, 'installUpdate');
+    const flag = install.indexOf('installingUpdate = true');
+    expect(flag).toBeGreaterThanOrEqual(0);
+    expect(install.indexOf('quitAndInstall(false, true)')).toBeGreaterThan(flag);
+    // 동기로 던지면 되돌림
+    expect(install).toMatch(
+      /try \{\s*updater\.quitAndInstall\(false, true\);\s*\} catch \(err\) \{\s*isQuitting = false;\s*installingUpdate = false;\s*logError\(/,
+    );
+    // 설치 시작이 error 로 끝나면 되돌림. downloaded 는 그대로 둠(메뉴 항목이 남음)
+    const updater = functionBody(SOURCE, 'startUpdater');
+    expect(updater).toMatch(
+      /autoUpdater\.on\('error', \(err\) => \{\s*if \(installingUpdate\) \{\s*isQuitting = false;\s*installingUpdate = false;\s*\}\s*logError\(/,
+    );
+    const onError = callArguments(updater, "autoUpdater.on('error',");
+    expect(onError).not.toContain('downloaded');
+    expect(onError).not.toContain('setUpdateView');
+  });
+
   it('원격 확인은 shouldCheckRemote 뒤 readRemoteText(net.fetch', () => {
     const body = functionBody(SOURCE, 'startRemoteChecks');
     const gate = body.indexOf('shouldCheckRemote({ isPackaged: app.isPackaged, smoke: smokeArgs.enabled })');
