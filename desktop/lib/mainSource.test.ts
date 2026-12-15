@@ -199,6 +199,30 @@ describe('main.js 배선', () => {
     expect(functionBody(SOURCE, 'loadEntry')).toContain("loadURL(ENTRY_URL + (smokeArgs.enabled ? '?smoke' : ''))");
   });
 
+  it('창 제목과 툴팁은 DF', () => {
+    expect(SOURCE).toContain('WINDOW_TITLE = APP_LABEL');
+    expect(SOURCE).toContain('tray.setToolTip(titleLabel(app.getVersion()))');
+    expect(count(SOURCE, '대부호')).toBe(1);
+    expect(functionBody(SOURCE, 'failReady')).toContain('대부호');
+  });
+
+  it('창 배경은 테마 바탕색, 만든 뒤 저장 투명도', () => {
+    expect(callArguments(SOURCE, 'new BrowserWindow(')).toContain('backgroundColor: THEME_BACKGROUND[settings.theme]');
+    expect(SOURCE).toContain('setOpacity(settings.opacity / 100)');
+    expect(SOURCE).not.toContain('WINDOW_BACKGROUND');
+  });
+
+  it('테마를 바꾸면 배경색, 상태, 메뉴를 갱신', () => {
+    const body = functionBody(SOURCE, 'setTheme');
+    expect(body).toContain('setBackgroundColor(');
+    expect(body).toContain('sendState()');
+    expect(body).toContain('refreshTrayMenu()');
+  });
+
+  it('투명도는 단계 값만', () => {
+    expect(functionBody(SOURCE, 'setOpacity')).toContain('OPACITY_STEPS.includes(');
+  });
+
   it('메인 프레임의 문서 간 탐색이 시작되면 판 진행 중 값을 비움', () => {
     expect(SOURCE).toMatch(
       /on\('did-start-navigation', \(details\) => \{\s*if \(details\.isMainFrame && !details\.isSameDocument\) setInGame\(false\);/,

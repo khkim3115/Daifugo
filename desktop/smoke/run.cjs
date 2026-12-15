@@ -13,7 +13,7 @@ const { ENTRY_URL } = require('../lib/appProtocol.cjs');
 const { DF_DESKTOP_KEYS } = require('../lib/channels.cjs');
 const { restoreClipboard, saveClipboard } = require('../lib/clipboardRestore.cjs');
 const { REQUIRED_CHECKS } = require('../lib/smokeResult.cjs');
-const { TRAY_LABELS, menuLabels, titleLabel } = require('../lib/trayMenu.cjs');
+const { TRAY_LABELS, menuLabels, opacityLabel, titleLabel } = require('../lib/trayMenu.cjs');
 const { BLUR_GRACE_MS } = require('../lib/windowPolicy.cjs');
 
 const WATCHDOG_MS = 45000;
@@ -227,7 +227,8 @@ function createSmokeRun(ctx) {
       const text = (sel) => document.querySelector(sel)?.textContent ?? null;
       return {
         rootChildren: document.getElementById('root')?.childElementCount ?? 0,
-        title: text('.tapp-title'),
+        docTitle: document.title,
+        barText: text('.tapp-bar'),
         version: text('.tapp-version'),
         infoVersion: info.version,
         home: document.querySelector('.home') !== null,
@@ -242,8 +243,10 @@ function createSmokeRun(ctx) {
       url === SMOKE_URL &&
       visible &&
       page.rootChildren > 0 &&
-      typeof page.title === 'string' &&
-      page.title.includes('대부호') &&
+      page.docTitle === 'DF' &&
+      win().getTitle() === 'DF' &&
+      typeof page.barText === 'string' &&
+      !page.barText.includes('대부호') &&
       page.infoVersion === version &&
       page.version === `v${version}` &&
       page.home &&
@@ -459,6 +462,25 @@ function createSmokeRun(ctx) {
     await evalPage('window.dfDesktop.setInGame(false); true');
     await waitFor(() => !ctx.getInGame(), 3000, '판 진행 중 끔');
     steps.throttleRestored = w.webContents.getBackgroundThrottling() === true;
+
+    // 테마와 투명도. 메뉴 템플릿은 확인마다 새로 받고 끝에 기본(어두움, 100%)으로 되돌림
+    const click = (/** @type {string} */ label, /** @type {Record<string, unknown>} */ arg) => {
+      const entry = ctx.getMenuTemplate().find((e) => e.label === label);
+      if (entry && typeof entry.click === 'function') entry.click(arg);
+    };
+    const opacityClick = (/** @type {string} */ label) => {
+      const parent = ctx.getMenuTemplate().find((e) => e.label === TRAY_LABELS.opacity);
+      const sub = Array.isArray(parent?.submenu) ? parent.submenu.find((e) => e.label === label) : undefined;
+      if (sub && typeof sub.click === 'function') sub.click({});
+    };
+    click(TRAY_LABELS.light, { checked: true });
+    steps.themeLight = await pollPage("document.documentElement.dataset.theme === 'light'", 3000);
+    click(TRAY_LABELS.light, { checked: false });
+    steps.themeDark = await pollPage("document.documentElement.dataset.theme === 'dark'", 3000);
+    opacityClick(opacityLabel(60));
+    steps.opacity60 = Math.round(w.getOpacity() * 100) === 60;
+    opacityClick(opacityLabel(100));
+    steps.opacity100 = Math.round(w.getOpacity() * 100) === 100;
 
     const failed = Object.entries(steps)
       .filter(([, ok]) => !ok)

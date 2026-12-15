@@ -31,11 +31,11 @@ const { FEEDBACK_URL, WEB_URL, externalHref } = require('./lib/links.cjs');
 const { createNavigationGuards } = require('./lib/navigation.cjs');
 const { denyDownload, isPermissionAllowed, selectNoCertificate } = require('./lib/permissions.cjs');
 const { DEFAULT_SIZE, MIN_SIZE, MOVE_TOLERANCE, isUserMove, placeWindow } = require('./lib/position.cjs');
-const { DEFAULT_SETTINGS, SETTINGS_FILE, createSaver, readSettings, writeSettings } = require('./lib/settings.cjs');
+const { DEFAULT_SETTINGS, OPACITY_STEPS, SETTINGS_FILE, THEMES, THEME_BACKGROUND, createSaver, readSettings, writeSettings } = require('./lib/settings.cjs');
 const { parseSmokeArgs } = require('./lib/smokeArgs.cjs');
 const { isLocalRequest } = require('./lib/smokeResult.cjs');
 const { parseTrayBuild } = require('./lib/trayBuildInfo.cjs');
-const { buildTrayMenuTemplate } = require('./lib/trayMenu.cjs');
+const { APP_LABEL, buildTrayMenuTemplate, titleLabel } = require('./lib/trayMenu.cjs');
 const { BLUR_GRACE_MS, deferredBlurAction, shouldReloadAfterCrash, shouldHideOnBlur, trayClickAction, trayDoubleClickAction } = require('./lib/windowPolicy.cjs');
 const { trayWindowPreferences } = require('./lib/windowPrefs.cjs');
 
@@ -61,8 +61,7 @@ const { trayWindowPreferences } = require('./lib/windowPrefs.cjs');
 
 /** 개발 실행의 userData 폴더 이름(%APPDATA% 아래). 설치본과 저장소, 단일 인스턴스 잠금을 나눔 */
 const DEV_USER_DATA = 'Daifugo-dev';
-const WINDOW_TITLE = '대부호';
-const WINDOW_BACKGROUND = '#0f1f17';
+const WINDOW_TITLE = APP_LABEL;
 const STATUS_TEXT = Object.freeze({ 404: 'Not Found', 405: 'Method Not Allowed' });
 
 /**
@@ -548,7 +547,7 @@ function createTray() {
   const icon = nativeImage.createFromPath(iconPath).resize({ width: 16, height: 16 });
   if (icon.isEmpty()) logError(`tray icon: 빈 이미지 (${iconPath})`);
   tray = new Tray(icon);
-  tray.setToolTip(WINDOW_TITLE);
+  tray.setToolTip(titleLabel(app.getVersion()));
   if (process.platform === 'win32') {
     tray.on('click', () => onTrayClick());
     tray.on('double-click', () => onTrayDoubleClick());
@@ -569,12 +568,16 @@ function buildMenuTemplate() {
       autostart: managed && autostartChecked({ platform, loginItem, settings }),
       canAutostart: managed,
       pinned: settings.pinned,
+      theme: settings.theme,
+      opacity: settings.opacity,
       hasSavedBounds: settings.bounds !== null,
     },
     {
       open: () => showWindow('menu'),
       toggleAutostart: (on) => setAutostart(on),
       togglePin: (on) => setPinned(on),
+      setTheme: (theme) => setTheme(theme),
+      setOpacity: (step) => setOpacity(step),
       resetPosition: () => resetPosition(),
       openWeb: () => openExternal(WEB_URL),
       openFeedback: () => openExternal(FEEDBACK_URL),
@@ -645,9 +648,10 @@ function createWindow() {
     skipTaskbar: true,
     alwaysOnTop: true,
     title: WINDOW_TITLE,
-    backgroundColor: WINDOW_BACKGROUND,
+    backgroundColor: THEME_BACKGROUND[settings.theme],
     webPreferences: trayWindowPreferences(path.join(__dirname, 'preload.js')),
   });
+  win.setOpacity(settings.opacity / 100);
   trayWindow = win;
   win.once('ready-to-show', () => {
     if (!startHidden) showWindow('start');
@@ -770,6 +774,33 @@ function setPinned(on) {
   settings = { ...settings, pinned: on };
   saveSettings();
   sendState();
+  refreshTrayMenu();
+}
+
+/**
+ * 테마(dark, light). 단계 밖 값은 무시. 창 바탕색, 렌더러 상태, 트레이 메뉴를 함께 갱신
+ * @param {unknown} theme
+ */
+function setTheme(theme) {
+  if (typeof theme !== 'string' || !THEMES.includes(theme)) return;
+  settings = { ...settings, theme: /** @type {'dark' | 'light'} */ (theme) };
+  const win = liveWindow();
+  if (win !== null) win.setBackgroundColor(THEME_BACKGROUND[settings.theme]);
+  saveSettings();
+  sendState();
+  refreshTrayMenu();
+}
+
+/**
+ * 창 투명도(%). OPACITY_STEPS 의 단계만 받음
+ * @param {unknown} step
+ */
+function setOpacity(step) {
+  if (typeof step !== 'number' || !OPACITY_STEPS.includes(step)) return;
+  settings = { ...settings, opacity: step };
+  const win = liveWindow();
+  if (win !== null) win.setOpacity(step / 100);
+  saveSettings();
   refreshTrayMenu();
 }
 

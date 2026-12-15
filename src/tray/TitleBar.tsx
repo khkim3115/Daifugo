@@ -3,7 +3,6 @@ import { getDesktop } from './desktop';
 export function TitleBar({ pinned, version }: { pinned: boolean; version: string | null }) {
   return (
     <header className="tapp-bar">
-      <span className="tapp-title">대부호</span>
       {version && <span className="tapp-version">v{version}</span>}
       <span className="tapp-spacer" />
       <button
