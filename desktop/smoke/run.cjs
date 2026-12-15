@@ -508,8 +508,18 @@ function createSmokeRun(ctx) {
     const colors = countColors(image.toBitmap(), MIN_COLORS * 8);
     fs.mkdirSync(ctx.args.outDir, { recursive: true });
     fs.writeFileSync(path.join(ctx.args.outDir, SCREENSHOT_FILE), image.toPNG());
+    // 본문 가로 스크롤 없음(Review Focus 3). 본문이 없으면 실패
+    /** @type {{ scrollWidth: number, clientWidth: number } | null} */
+    const body = await evalPage(
+      "(() => { const b = document.querySelector('.tapp-body'); return b ? { scrollWidth: b.scrollWidth, clientWidth: b.clientWidth } : null; })()",
+    );
+    const noHScroll = body !== null && body.scrollWidth <= body.clientWidth;
+    const bodyNote = body ? `, .tapp-body scrollWidth ${body.scrollWidth} clientWidth ${body.clientWidth}` : ', .tapp-body 없음';
     const note = reshown ? ', 프레임이 오지 않아 다시 보임' : '';
-    return { ok: colors >= MIN_COLORS, detail: `${size.width}x${size.height}, 색 ${colors}${colors >= MIN_COLORS * 8 ? ' 이상' : ''}${note}` };
+    return {
+      ok: colors >= MIN_COLORS && noHScroll,
+      detail: `${size.width}x${size.height}, 색 ${colors}${colors >= MIN_COLORS * 8 ? ' 이상' : ''}${bodyNote}${note}`,
+    };
   }
 
   // 페이지와 앱이 낸 원격 요청이 가드 탐침 하나뿐인지. 페이지 동작이 다 끝난 뒤에 봄
