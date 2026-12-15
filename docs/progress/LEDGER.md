@@ -21,7 +21,12 @@
   - 패키지 스모크 클립보드 검사 1회 실패는 다시 6회 모두 통과, 다른 프로그램(Orca)이 클립보드에 쓴 것이 가장 그럴듯함. 검사 동작은 바꾸지 않음
 - 확인 결과: vitest 46 파일 514개, typecheck, 개발 스모크 16 ok, 패키지 앱 스모크 16 ok, 릴리스 워크플로 드라이런(49450041345) windows, mac 성공. 이 PC 에서 설치 파일은 실행하지 않음
 - 남긴 작은 것: README 282줄 문장 끊김, CLAUDE.md 제거 절에 업데이트 캐시 한 줄 없음, 웹 링크 macOS aria-label, `desktop/package.json` author 없음(설치 파일 Publisher 빈칸), 패키지에 빌드 전용 lib 포함
-- 다음: 최종 확인점(사용자 확인 뒤): 손 확인, main squash 머지, `tray-v0.1.0` 릴리스, 허브 태그, #10 닫기, vault 앵커와 log.md
+- 최종 확인점(사용자 확인 뒤)
+  - main squash 머지 92d063e(`Refs #10`), Pages 배포 성공, `/Daifugo/tray-compat.json` 200
+  - 릴리스 `tray-v0.1.0`(main 92d063e). 워크플로 49461697857 windows, mac, publish 성공(약 2분 30초). 자산 넷(exe, blockmap, latest.yml 0.1.0, dmg), `releases/latest/download/` 의 exe, dmg, latest.yml 받아짐
+  - 허브: 이슈 khkim3115.github.io#15, PR #16 squash 머지(de50f00), 배포 성공, 대부호 카드 tags 에 '트레이 앱'
+  - 손 확인(실제 트레이 앱 한 판, 작업 표시줄 아이콘)과 설치 파일 설치, 제거는 이 세션에서 하지 않음(사용자가 직접 볼 몫)
+- 다음: 자동 업데이트 실제 동작(0.1.0 설치본이 다음 릴리스를 받음)은 0.1.1 릴리스 때 봄. 남긴 작은 것(위 목록)은 다음 이슈에서
 
 ## 2026-12-15 집 PC (⑩ 트레이 앱 배포, 시작)
 
