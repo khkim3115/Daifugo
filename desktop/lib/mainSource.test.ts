@@ -230,6 +230,75 @@ describe('main.js 배선', () => {
   });
 });
 
+describe('main.js 업데이트와 호환 신호', () => {
+  it('electron-updater 는 startUpdater 안에서 판정 뒤에만 require', () => {
+    expect(count(SOURCE, "require('electron-updater')")).toBe(1);
+    const body = functionBody(SOURCE, 'startUpdater');
+    const gate = body.indexOf('shouldStartUpdater({ platform: process.platform, isPackaged: app.isPackaged, smoke: smokeArgs.enabled })');
+    const load = body.indexOf("require('electron-updater')");
+    expect(gate).toBeGreaterThanOrEqual(0);
+    expect(load).toBeGreaterThan(gate);
+    // 판정은 맨 앞의 이른 반환
+    expect(body).toMatch(/^\s*if \(!shouldStartUpdater\(\{[^}]*\}\)\) return;/);
+  });
+
+  it('업데이트 설정', () => {
+    const body = functionBody(SOURCE, 'startUpdater');
+    expect(body).toContain('autoUpdater.autoDownload = true;');
+    expect(body).toContain('autoUpdater.autoInstallOnAppQuit = false;');
+    expect(body).toContain('autoUpdater.allowPrerelease = false;');
+    expect(SOURCE).not.toContain('checkForUpdatesAndNotify');
+    // 확인은 모두 catch 를 붙임(시작 때 한 번과 주기)
+    expect(count(SOURCE, 'checkForUpdates()')).toBe(count(SOURCE, 'checkForUpdates().catch('));
+    expect(body).toContain('setInterval(');
+    expect(body).toContain('UPDATE_CHECK_MS');
+    expect(body).toMatch(/autoUpdater\.on\('update-downloaded',/);
+    expect(body).toMatch(/autoUpdater\.on\('error',/);
+  });
+
+  it('업데이트 설치는 isQuitting 을 먼저 켬', () => {
+    const body = functionBody(SOURCE, 'installUpdate');
+    const quitting = body.indexOf('isQuitting = true');
+    expect(quitting).toBeGreaterThanOrEqual(0);
+    expect(body.indexOf('quitAndInstall(false, true)')).toBeGreaterThan(quitting);
+    expect(count(SOURCE, 'quitAndInstall(')).toBe(1);
+  });
+
+  it('원격 확인은 shouldCheckRemote 뒤 readRemoteText(net.fetch', () => {
+    const body = functionBody(SOURCE, 'startRemoteChecks');
+    const gate = body.indexOf('shouldCheckRemote({ isPackaged: app.isPackaged, smoke: smokeArgs.enabled })');
+    const read = body.indexOf('readRemoteText(net.fetch,');
+    expect(gate).toBeGreaterThanOrEqual(0);
+    expect(read).toBeGreaterThan(gate);
+    expect(body).toMatch(/^\s*if \(!shouldCheckRemote\(\{[^}]*\}\)\) return;/);
+    // 원격 읽기는 여기 한 곳뿐
+    expect(count(SOURCE, 'readRemoteText(')).toBe(1);
+    expect(body).toContain('COMPAT_FIRST_DELAY_MS');
+    expect(body).toContain("process.platform === 'darwin'");
+  });
+
+  it('onReady 는 창을 만든 뒤 startRemoteChecks, startUpdater 를 부름', () => {
+    const body = functionBody(SOURCE, 'onReady');
+    const created = body.indexOf('createWindow()');
+    expect(created).toBeGreaterThanOrEqual(0);
+    expect(body.indexOf('startRemoteChecks()')).toBeGreaterThan(created);
+    expect(body.indexOf('startUpdater()')).toBeGreaterThan(created);
+    // 부르는 곳은 onReady 한 곳(정의 줄은 뺌)
+    expect(count(SOURCE, 'startRemoteChecks()') - count(SOURCE, 'function startRemoteChecks()')).toBe(1);
+    expect(count(SOURCE, 'startUpdater()') - count(SOURCE, 'function startUpdater()')).toBe(1);
+  });
+
+  it('화면 상태와 메뉴는 updateView 를 읽고, 메뉴의 설치와 새 버전 받기를 잇고, 종료 때 타이머를 지움', () => {
+    expect(SOURCE).toContain('let updateView = EMPTY_UPDATE_VIEW;');
+    expect(functionBody(SOURCE, 'viewState')).toContain('updateRequired: updateView.required');
+    const menu = functionBody(SOURCE, 'buildMenuTemplate');
+    expect(menu).toContain('update: updateView,');
+    expect(menu).toContain('installUpdate: () => installUpdate(),');
+    expect(menu).toContain('openReleases: () => openExternal(RELEASES_URL),');
+    expect(SOURCE).toMatch(/app\.on\('before-quit', \(\) => \{[^}]*\bclearUpdateTimers\(\);[^}]*\}\);/);
+  });
+});
+
 describe('main.js 스모크 연결', () => {
   it('스모크 인자는 userData 보다 먼저 읽고, 틀리면 exit 1, 스모크는 런처가 준 프로필을 userData 로 씀', () => {
     expect(count(SOURCE, 'parseSmokeArgs(process.argv)')).toBe(1);
