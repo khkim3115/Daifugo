@@ -627,7 +627,7 @@ function createSmokeRun(ctx) {
  */
 function expectedMenuLabels(platform, version) {
   const head = platform === 'win32' ? [titleLabel(version)] : [titleLabel(version), TRAY_LABELS.open];
-  return [...head, '-', TRAY_LABELS.autostart, TRAY_LABELS.pin, TRAY_LABELS.resetPosition, '-', TRAY_LABELS.web, TRAY_LABELS.feedback, '-', TRAY_LABELS.quit];
+  return [...head, '-', TRAY_LABELS.autostart, TRAY_LABELS.pin, TRAY_LABELS.light, TRAY_LABELS.opacity, TRAY_LABELS.resetPosition, '-', TRAY_LABELS.web, TRAY_LABELS.feedback, '-', TRAY_LABELS.quit];
 }
 
 /**
