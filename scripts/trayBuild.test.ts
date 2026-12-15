@@ -53,6 +53,7 @@ describe('빌드 분리 가드 판정', () => {
     expect(isWebOnlyModule(`${ROOT}/src/ui/PwaStatus.tsx`, ROOT)).toBe(true);
     expect(isWebOnlyModule('virtual:pwa-register/react', ROOT)).toBe(true);
     expect(isWebOnlyModule('\0virtual:pwa-register', ROOT)).toBe(true);
+    expect(isWebOnlyModule(`${ROOT}/src/ui/TrayDownload.tsx`, ROOT)).toBe(true);
     expect(isWebOnlyModule(`${ROOT}/src/ui/Home.tsx`, ROOT)).toBe(false);
     expect(isWebOnlyModule(`${ROOT}/src/engine/ai.worker.ts?worker_file&type=module`, ROOT)).toBe(false);
   });
