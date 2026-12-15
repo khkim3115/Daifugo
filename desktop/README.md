@@ -100,7 +100,7 @@ Windows 는 우클릭마다 메뉴를 새로 만들어 자동 실행 체크가 �
 
 | 항목 | 언제 | 동작 |
 |---|---|---|
-| `업데이트 설치 (v<버전>)` | Windows 설치본이 새 버전을 받아 둠 | 누르면 앱을 끝내고 설치한 뒤 다시 뜸. 강제 재시작은 없음 |
+| `업데이트 설치 (v<버전>)` | Windows 설치본이 새 버전을 받아 둠 | 누르면 조용히 설치함(설치 창 없음). 앱이 잠깐 사라졌다가 설치가 끝나면 다시 뜸. 누르기 전에는 강제 재시작이 없음 |
 | `새 버전 받기 (v<버전>)` | macOS 에서 최신 릴리스 `latest.yml` 의 버전이 더 높음 | 릴리스 화면을 시스템 브라우저로 엶. macOS 는 자동 업데이트 없음 |
 | `업데이트 필요` | 호환 신호 `minTrayVersion` 이 설치 버전보다 높음(누를 수 없음) | 홈에 안내 띠가 뜨고 온라인 방 만들기와 참가가 막힘. 혼자 하기는 그대로 |
 
@@ -198,6 +198,7 @@ npm --prefix desktop run smoke -- --exe=release/win-unpacked/Daifugo.exe
 - 설치본의 설정 폴더는 `%APPDATA%/Daifugo`(`settings.json`). 개발 실행은 `%APPDATA%/Daifugo-dev` 로 따로임
 - 제거하면 로그인 항목(`HKCU\Software\Microsoft\Windows\CurrentVersion\Run` 과 `...\Explorer\StartupApproved\Run` 의 `com.khkim.daifugo` 값)을 지움. 업데이트 설치 때는 지우지 않음(`build/installer.nsh`, 업데이트 여부 `isUpdated` 로 가름)
 - 설정 폴더는 제거해도 남음(다시 설치하면 설정을 이어 씀). 지우려면 손으로 지움
+- 제거해도 `%LOCALAPPDATA%\daifugo-desktop-updater`(받아 둔 설치 파일 캐시, 약 120MB)가 남음. 손으로 지워도 됨
 
 ## 스모크
 
@@ -278,7 +279,7 @@ result.json 과 콘솔 표는 이 순서로 정렬함. 실제로 도는 순서�
 
 - **Electron 바이너리 없음**: 스모크가 "Electron 바이너리 없음" 으로 끝나거나 `npm --prefix desktop start` 가 electron 을 찾지 못하면 `npm --prefix desktop ci` 뒤
   `node desktop/node_modules/electron/install.js` 를 함. `--prefix` 와 인자 없는 `install` 조합은 쓰지 않음(Windows npm 이 저장소 루트로 가는 링크를 만듦)
-- **업데이트가 안 옴**: 업데이트는 패키지 실행(설치본)과 Windows 에서만 돎. 오류는 stderr 에 `[df] updater: ...` 한 줄만 남기는데, 설치본은 GUI 앱이라 터미널에서 띄우지 않으면 stderr 가 보이지 않음(PowerShell 에서 `Daifugo.exe` 를 직접 실행하면 보임). 새 릴리스 직후 2~3분은 릴리스에 `latest.yml` 이 아직 없어 오류가 나고 1시간 뒤 다시 확인함. 받은 뒤에는 메뉴의 '업데이트 설치' 를 누름
+- **업데이트가 안 옴**: 업데이트는 패키지 실행(설치본)과 Windows 에서만 돎. 오류는 stderr 에 `[df] updater: ...` 한 줄만 남기는데, 설치본은 GUI 앱이라 터미널에서 띄우지 않으면 stderr 가 보이지 않음(PowerShell 에서 `Daifugo.exe` 를 직접 실행하면 보임. 먼저 떠 있는 트레이 앱을 메뉴 '종료' 로 끔. 두 번째 실행은 기존 창만 보이고 끝남). 새 릴리스 직후 몇 분에서 수십 분은(publish 잡이 windows 와 mac 잡을 둘 다 기다리고 mac 러너는 10분 넘게 대기할 수 있음) 릴리스에 `latest.yml` 이 아직 없어 오류가 나고 1시간 뒤 다시 확인함. 첫 확인은 시작 10초 뒤임. 릴리스 잡이 실패하면 `gh run rerun <run-id> --failed`, 고치는 동안 `gh release edit <tag> --draft` 로 숨김, 태그와 version 이 다르면 릴리스와 태그를 지우고 version 을 고쳐 다시 만듦(모두 사용자 확인 뒤) 받은 뒤에는 메뉴의 '업데이트 설치' 를 누름
 - **'업데이트 필요' 가 뜸**: 호환 신호 `https://khkim3115.github.io/Daifugo/tray-compat.json` 의 `minTrayVersion` 이 설치 버전보다 높음. 새 설치 파일을 받아 설치함(자동 업데이트가 받아 둔 것이 있으면 '업데이트 설치'). 신호 응답이 이상하면(404, 너무 큼, JSON 아님, 응답 없음) 값을 바꾸지 않고 1시간 뒤 다시 읽음
 - **macOS 에서 새 버전 안내만 나옴**: 자동 업데이트가 없어 메뉴 '새 버전 받기' 로 릴리스에서 dmg 를 받아 바꿈. dmg 는 Apple Silicon 용뿐임
 - **패키징이 "트레이 빌드 확인 실패" 로 멈춤**: 루트에서 `npm run build:tray` 를 먼저 함

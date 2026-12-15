@@ -242,6 +242,24 @@ describe('main.js 업데이트와 호환 신호', () => {
     expect(body).toMatch(/^\s*if \(!shouldStartUpdater\(\{[^}]*\}\)\) return;/);
   });
 
+  it('업데이트 시작이 던져도 앱을 끄지 않음', () => {
+    const body = functionBody(SOURCE, 'startUpdater');
+    const gate = body.search(/^\s*if \(!shouldStartUpdater\(/);
+    const tryAt = body.indexOf('try {');
+    const load = body.indexOf("require('electron-updater')");
+    const catchAt = body.indexOf('catch (');
+    expect(gate).toBeGreaterThanOrEqual(0);
+    expect(tryAt).toBeGreaterThan(gate);
+    expect(load).toBeGreaterThan(tryAt);
+    expect(catchAt).toBeGreaterThan(load);
+    const handler = body.slice(catchAt);
+    expect(handler).toContain('stopUpdaterChecks()');
+    expect(handler).toContain('updater = null;');
+    expect(handler).toContain('logError(');
+    // 첫 확인 타이머도 정리 대상
+    expect(functionBody(SOURCE, 'stopUpdaterChecks')).toContain('updaterFirstTimer');
+  });
+
   it('업데이트 설정', () => {
     const body = functionBody(SOURCE, 'startUpdater');
     expect(body).toContain('autoUpdater.autoDownload = true;');
@@ -252,6 +270,10 @@ describe('main.js 업데이트와 호환 신호', () => {
     expect(count(SOURCE, 'checkForUpdates()')).toBe(count(SOURCE, 'checkForUpdates().catch('));
     expect(body).toContain('setInterval(');
     expect(body).toContain('UPDATE_CHECK_MS');
+    // 첫 확인은 지연 뒤, 받기 약속의 거절도 삼킴
+    expect(body).toContain('UPDATE_FIRST_DELAY_MS');
+    expect(body).toMatch(/checkForUpdates\(\)\.catch\(\(\) => null\)\.then\(/);
+    expect(body).toContain('downloadPromise.catch(');
     expect(body).toMatch(/autoUpdater\.on\('update-downloaded',/);
     expect(body).toMatch(/autoUpdater\.on\('error',/);
   });
@@ -260,7 +282,7 @@ describe('main.js 업데이트와 호환 신호', () => {
     const body = functionBody(SOURCE, 'installUpdate');
     const quitting = body.indexOf('isQuitting = true');
     expect(quitting).toBeGreaterThanOrEqual(0);
-    expect(body.indexOf('quitAndInstall(false, true)')).toBeGreaterThan(quitting);
+    expect(body.indexOf('quitAndInstall(true, true)')).toBeGreaterThan(quitting);
     expect(count(SOURCE, 'quitAndInstall(')).toBe(1);
   });
 
@@ -269,10 +291,10 @@ describe('main.js 업데이트와 호환 신호', () => {
     const install = functionBody(SOURCE, 'installUpdate');
     const flag = install.indexOf('installingUpdate = true');
     expect(flag).toBeGreaterThanOrEqual(0);
-    expect(install.indexOf('quitAndInstall(false, true)')).toBeGreaterThan(flag);
+    expect(install.indexOf('quitAndInstall(true, true)')).toBeGreaterThan(flag);
     // 동기로 던지면 되돌림
     expect(install).toMatch(
-      /try \{\s*updater\.quitAndInstall\(false, true\);\s*\} catch \(err\) \{\s*isQuitting = false;\s*installingUpdate = false;\s*logError\(/,
+      /try \{\s*updater\.quitAndInstall\(true, true\);\s*\} catch \(err\) \{\s*isQuitting = false;\s*installingUpdate = false;\s*logError\(/,
     );
     // 설치 시작이 error 로 끝나면 되돌림. downloaded 는 그대로 둠(메뉴 항목이 남음)
     const updater = functionBody(SOURCE, 'startUpdater');

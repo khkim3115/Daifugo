@@ -202,7 +202,9 @@ union all select 'publication', count(*), md5(string_agg(x, '|' order by x)) fro
    웹 홈의 받기 링크는 `releases/latest/download/Daifugo-Tray-Setup.exe`
 
 주의
-- 발행 직후 2~3분은 릴리스에 `latest.yml` 이 아직 없음(워크플로가 빌드 뒤 올림). 그동안 설치본은 업데이트 오류를 한 줄 남기고 1시간 뒤 다시 확인함. 웹 받기 링크도 그동안 404 임
+- 발행 직후 몇 분에서 수십 분은 릴리스에 `latest.yml` 이 아직 없음(publish 잡이 windows 와 mac 잡을 둘 다 기다린 뒤 올림, mac 러너는 10분 넘게 대기할 수 있음). 그동안 설치본은 업데이트 오류를 한 줄 남기고 1시간 뒤 다시 확인함. 웹 받기 링크도 그동안 404 임
+- 잡이 실패하면 `gh run rerun <run-id> --failed`. 고치는 동안 `gh release edit <tag> --draft` 로 깨진 릴리스를 숨김. 태그와 version 이 다르면 릴리스와 태그를 지우고 version 을 고친 뒤 다시 만듦(모두 사용자 확인 뒤)
+- 업데이트 설치는 조용히 진행하고 끝나면 앱이 다시 뜸(메뉴 '업데이트 설치' 를 누르면 잠깐 사라졌다 돌아옴). 첫 확인은 시작 10초 뒤, 그 뒤 1시간마다임
 - `allowPrerelease` 는 false 로 둠(태그 `tray-vX.Y.Z` 가 semver 가 아니라 켜면 릴리스를 건너뜀)
 - 이 레포에 `tray-v` 밖 릴리스를 만들지 않음. `releases/latest` 가 트레이 릴리스를 가리켜야 `latest.yml` 과 받기 링크가 풀림
 - GitHub immutable releases 를 켜지 않음(워크플로가 이미 발행된 릴리스에 자산을 올림)

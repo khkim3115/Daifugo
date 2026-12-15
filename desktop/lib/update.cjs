@@ -4,6 +4,8 @@
 const { parseVersion } = require('./compat.cjs');
 
 const UPDATE_CHECK_MS = 3600000;
+// 시작 직후 부하와 릴리스 직후 latest.yml 부재를 피해 첫 확인을 늦춤
+const UPDATE_FIRST_DELAY_MS = 10000;
 const RELEASES_URL = 'https://github.com/khkim3115/Daifugo/releases/latest';
 const LATEST_YML_URL = RELEASES_URL + '/download/latest.yml';
 
@@ -66,6 +68,7 @@ function updateMenuItems(view, actions) {
 
 module.exports = {
   UPDATE_CHECK_MS,
+  UPDATE_FIRST_DELAY_MS,
   RELEASES_URL,
   LATEST_YML_URL,
   UPDATE_LABELS,

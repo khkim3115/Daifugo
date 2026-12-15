@@ -53,6 +53,7 @@ const {
   LATEST_YML_URL,
   RELEASES_URL,
   UPDATE_CHECK_MS,
+  UPDATE_FIRST_DELAY_MS,
   parseLatestYmlVersion,
   shouldCheckRemote,
   shouldStartUpdater,
@@ -151,6 +152,8 @@ let compatTimer = null;
 let macCheckTimer = null;
 /** @type {ReturnType<typeof setInterval> | null} Windows 업데이트 확인 주기. 받은 뒤에는 멈춤 */
 let updaterTimer = null;
+/** 첫 확인 지연 타이머 */
+let updaterFirstTimer = null;
 /** @type {import('electron-updater').AppUpdater | null} 시작한 업데이터(Windows 설치본만) */
 let updater = null;
 /** installUpdate 가 설치를 시작함. 설치 시작이 실패하면(던짐, error 이벤트) isQuitting 과 함께 되돌림 */
@@ -654,38 +657,51 @@ function setUpdateView(patch) {
 
 /**
  * Windows 자동 업데이트(설치본, 스모크 아님). electron-updater 는 판정 뒤 여기서만 불러옴(개발 실행과 스모크는 모듈을 읽지 않음).
- * 시작 때 한 번과 UPDATE_CHECK_MS 마다 확인하고, 받아 두면 메뉴에 설치 항목을 띄우고 확인을 멈춤. 오류는 한 줄 남기기만 함
+ * 첫 확인은 UPDATE_FIRST_DELAY_MS 뒤, 그 뒤 UPDATE_CHECK_MS 마다 확인하고, 받아 두면 메뉴에 설치 항목을 띄우고 확인을 멈춤. 오류는 한 줄 남기기만 함.
+ * 시작이 던져도 앱은 자동 업데이트 없이 계속 뜸(onReady 로 번지면 오류 창과 종료가 매번 반복됨)
  */
 function startUpdater() {
   if (!shouldStartUpdater({ platform: process.platform, isPackaged: app.isPackaged, smoke: smokeArgs.enabled })) return;
-  const { autoUpdater } = require('electron-updater');
-  autoUpdater.autoDownload = true;
-  autoUpdater.autoInstallOnAppQuit = false;
-  // 태그가 tray-vX.Y.Z 라 semver 가 아님. 켜면 릴리스를 건너뜀
-  autoUpdater.allowPrerelease = false;
-  autoUpdater.on('update-downloaded', (info) => {
+  try {
+    const { autoUpdater } = require('electron-updater');
+    autoUpdater.autoDownload = true;
+    autoUpdater.autoInstallOnAppQuit = false;
+    // 태그가 tray-vX.Y.Z 라 semver 가 아님. 켜면 릴리스를 건너뜀
+    autoUpdater.allowPrerelease = false;
+    autoUpdater.on('update-downloaded', (info) => {
+      stopUpdaterChecks();
+      setUpdateView({ downloaded: info.version });
+    });
+    autoUpdater.on('error', (err) => {
+      // 설치 시작이 실패하면 앱이 끝나지 않으므로 종료 표시를 되돌림(downloaded 는 둬서 메뉴 항목이 남음)
+      if (installingUpdate) {
+        isQuitting = false;
+        installingUpdate = false;
+      }
+      logError(`updater: ${errorText(err)}`);
+    });
+    updater = autoUpdater;
+    const check = () => {
+      // 거절은 error 이벤트가 이미 남김. 받기 약속의 거절도 같은 이벤트로 남으므로 삼킴
+      autoUpdater.checkForUpdates().catch(() => null).then((r) => {
+        if (r && r.downloadPromise) r.downloadPromise.catch(() => {});
+      });
+    };
+    updaterFirstTimer = setTimeout(() => {
+      updaterFirstTimer = null;
+      check();
+    }, UPDATE_FIRST_DELAY_MS);
+    updaterTimer = setInterval(check, UPDATE_CHECK_MS);
+  } catch (err) {
     stopUpdaterChecks();
-    setUpdateView({ downloaded: info.version });
-  });
-  autoUpdater.on('error', (err) => {
-    // 설치 시작이 실패하면 앱이 끝나지 않으므로 종료 표시를 되돌림(downloaded 는 둬서 메뉴 항목이 남음)
-    if (installingUpdate) {
-      isQuitting = false;
-      installingUpdate = false;
-    }
+    updater = null;
     logError(`updater: ${errorText(err)}`);
-  });
-  updater = autoUpdater;
-  const check = () => {
-    // 거절은 error 이벤트가 이미 남김
-    autoUpdater.checkForUpdates().catch(() => {});
-  };
-  check();
-  updaterTimer = setInterval(check, UPDATE_CHECK_MS);
+  }
 }
 
 /**
- * 받은 업데이트 설치(메뉴). quitAndInstall 은 창을 먼저 닫고 before-quit 은 그 뒤라 isQuitting 을 먼저 켬(close 처리기가 숨김으로 막지 않게).
+ * 받은 업데이트 설치(메뉴). 조용히 설치하고(isSilent) 끝나면 다시 띄움(isForceRunAfter). NSIS 는 설치기를 띄우고 app.quit() 을 부르며
+ * before-quit 이 창을 닫기 전에 옴. isQuitting 을 먼저 켜 두는 것은 close 처리기가 종료를 막지 않게 하는 방어임.
  * 설치 시작이 실패하면 앱이 끝나지 않으므로 되돌림(던지면 여기서, 실패를 error 이벤트로 알리면 startUpdater 의 처리기에서)
  */
 function installUpdate() {
@@ -693,7 +709,7 @@ function installUpdate() {
   installingUpdate = true;
   isQuitting = true;
   try {
-    updater.quitAndInstall(false, true);
+    updater.quitAndInstall(true, true);
   } catch (err) {
     isQuitting = false;
     installingUpdate = false;
@@ -703,8 +719,9 @@ function installUpdate() {
 
 /** Windows 업데이트 확인 주기를 멈춤 */
 function stopUpdaterChecks() {
-  if (updaterTimer === null) return;
-  clearInterval(updaterTimer);
+  if (updaterFirstTimer !== null) clearTimeout(updaterFirstTimer);
+  updaterFirstTimer = null;
+  if (updaterTimer !== null) clearInterval(updaterTimer);
   updaterTimer = null;
 }
 

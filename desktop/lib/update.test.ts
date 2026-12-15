@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 const require = createRequire(import.meta.url);
 const {
   UPDATE_CHECK_MS,
+  UPDATE_FIRST_DELAY_MS,
   RELEASES_URL,
   LATEST_YML_URL,
   UPDATE_LABELS,
@@ -39,6 +40,7 @@ describe('shouldCheckRemote', () => {
 describe('상수', () => {
   it('값', () => {
     expect(UPDATE_CHECK_MS).toBe(3600000);
+    expect(UPDATE_FIRST_DELAY_MS).toBe(10000);
     expect(RELEASES_URL).toBe('https://github.com/khkim3115/Daifugo/releases/latest');
     expect(LATEST_YML_URL).toBe(RELEASES_URL + '/download/latest.yml');
     expect(UPDATE_LABELS).toEqual({ install: '업데이트 설치', download: '새 버전 받기', required: '업데이트 필요' });
